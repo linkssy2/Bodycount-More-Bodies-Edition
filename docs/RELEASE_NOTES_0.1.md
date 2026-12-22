@@ -6,6 +6,13 @@
 
 Put both files in `assets/`. Choose **Install** to verify them, then **Install** again when the launcher says they’re ready. Setup stores the extracted files in `assets/installed/`. On an older installation, choose **Prepare game** to move the extracted files there.
 
+## SHA-256 checksums
+
+```text
+34abd3aa8494af16ccfbc9f1143cf4d4cfd866106d7905f94cc4f96510ee5097  Bodycount-More-Bodies-Edition-Windows.zip
+e420cfc568c09c40e14d7ce38effd976ff664e2d973e10a9890a07b38a72ed3c  Bodycount-More-Bodies-Edition-Linux-x86_64.tar.gz
+```
+
 ## Highlights
 
 - Prepare shaders locally before first play. Windows builds Direct3D 12, Direct3D 11 and Vulkan shaders. Linux builds Vulkan shaders. On supported Windows GPUs, setup also builds the Direct3D 12 pipelines for the recorded mission routes.

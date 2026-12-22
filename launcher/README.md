@@ -30,7 +30,7 @@ The launcher writes its preferences to `out/launcher/preferences.ini`. Startup m
 
 The repository and build version are recorded in [release.json](release.json). Update the version before packaging each release. Checks are manual and anonymous. They require a public GitHub release feed and ignore drafts and prereleases. For local offline fixtures set both fields to `null` before packaging.
 
-Publish the ZIP as `Bodycount-More-Bodies-Edition-Windows.zip` on the matching stable release, keeping the archive folder name intact. Publish the adjacent checksum for manual downloads. The installer checks the release asset's size and SHA-256 digest from GitHub, the internal `support/SHA256SUMS`, the repository and the version. Drafts and prereleases are skipped. A release without a verified ZIP gets a release link only.
+Upload only the Windows ZIP and Linux tarball to the matching stable release. Keep the Windows filename `Bodycount-More-Bodies-Edition-Windows.zip` and the archive folder name intact. Include both SHA-256 checksums in the release notes and use GitHub’s automatic source archives. The installer checks the release asset's size and SHA-256 digest from GitHub, the internal `support/SHA256SUMS`, the repository and the version. Drafts and prereleases are skipped. A release without a verified ZIP gets a release link only.
 
 The first configured package must be installed manually. A local package with no repository cannot discover the initial release. Editing a packaged identity invalidates its checksum. Subsequent standalone releases support **Launcher settings → Check for updates → Install … and restart**. RecompLauncher manages its own updates. Run `python -B launcher/test_updates.py` for offline update tests.
 

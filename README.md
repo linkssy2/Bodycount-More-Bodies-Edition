@@ -18,7 +18,7 @@ An unofficial native PC recompilation of **Bodycount**, built on [TGP482’s Xbo
 | [Windows x64 · ZIP](https://github.com/linkssy2/Bodycount-More-Bodies-Edition/releases/latest/download/Bodycount-More-Bodies-Edition-Windows.zip) | Open **bodycount.exe** in the top folder. Direct3D 12, Direct3D 11 and Vulkan are available. |
 | [Native Linux x86-64 · TAR.GZ](https://github.com/linkssy2/Bodycount-More-Bodies-Edition/releases/latest/download/Bodycount-More-Bodies-Edition-Linux-x86_64.tar.gz) | Run `./Bodycount.sh`. The experimental Linux build uses Vulkan. |
 
-[Verify your download with SHA-256](https://github.com/linkssy2/Bodycount-More-Bodies-Edition/releases/latest/download/SHA256SUMS.txt) · [All releases and source archives](https://github.com/linkssy2/Bodycount-More-Bodies-Edition/releases)
+[Release notes and SHA-256 checksums](https://github.com/linkssy2/Bodycount-More-Bodies-Edition/releases/latest) · [All releases and source archives](https://github.com/linkssy2/Bodycount-More-Bodies-Edition/releases)
 
 1. Extract the whole archive into a new writable folder. Keep the launcher and its subfolders together.
 2. Place your ISO and Title Update 1 ZIP or raw update in `assets/`. Choose **Install** to detect and verify both files, even if you renamed them.

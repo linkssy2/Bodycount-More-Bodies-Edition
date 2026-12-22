@@ -8,7 +8,7 @@
 - The matching **Title Update 1** ZIP or raw update. This build targets title ID `434D0839` and media ID `41DAC51E`. Keep the disc and update as separate inputs.
 - A writable folder with about 9 GB free in addition to the download and your source files. Leave extra space for caches and saves.
 
-Use the Windows ZIP or Linux tarball from **Releases**. GitHub’s source archives contain developer files. To verify a download, compare its SHA-256 with `SHA256SUMS.txt`. Use `Get-FileHash -Algorithm SHA256` in PowerShell or `sha256sum` on Linux with the archive name.
+Download the Windows ZIP or Linux tarball from [Releases](https://github.com/linkssy2/Bodycount-More-Bodies-Edition/releases). GitHub’s **Source code** archives are for developers. To verify your download, run `Get-FileHash -Algorithm SHA256` in PowerShell or `sha256sum` on Linux with the archive name. Compare the result with the SHA-256 checksum for your platform in that version’s release notes.
 
 Setup stores generated game files under `assets/installed` on Windows and Linux. Your original ISO and title update package stay in `assets`. If you have an earlier installation, choose **Prepare game** to move its extracted files into the new folder.
 
