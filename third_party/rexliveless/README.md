@@ -1,12 +1,14 @@
 # Bodycount integration notes
 
-This private copy uses the XEXRecomp adaptation in the local Crackdown project
+This integration uses the XEXRecomp adaptation from the Crackdown project
 and the general storage client from Condemned 2. It derives from
 [masterspike52/RexLiveless](https://github.com/masterspike52/RexLiveless/tree/444ef71ba3ee906526e7b96a5f442ceb1a7836fc)
 and [SolarCookies/RexLiveless](https://github.com/SolarCookies/RexLiveless).
 Retain the notices under assets/fonts, assets/keys, third_party/nlohmann and
-third_party/stb. The sibling project notes record permission for that title
-only. Check redistribution rights separately before public release.
+third_party/stb. The maintainer confirmed permission to distribute the
+integration and bundled Guide artwork with Bodycount: More Bodies Edition.
+The [source dependency list](../SOURCE_REQUIRED.md) covers the images
+needed to build the Guide locally.
 
 The [host bridge](../../src/live/guide.cpp) enables the F10 Guide by default.
 Set `BODYCOUNT_REXLIVELESS=0` to disable it. Automatic sign-in is off.

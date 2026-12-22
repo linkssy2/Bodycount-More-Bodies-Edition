@@ -20,7 +20,7 @@ Setup stores generated game files under `assets/installed` on Windows and Linux.
 4. Select **Play**. At the title screen, click or press **Enter**. Confirm brightness and the autosave notice on the first launch.
 5. Open **Options → Video** for the renderer and monitor settings. Try **Desktop** resolution with **Match Display** first. Select **Campaign** or scroll through **Bodycount Mode** to replay a mission.
 
-The [Windows reference](PORTABLE.md) describes the folder layout and updates. While the repository is private, install the review package manually. Update checks can only see public stable releases.
+For future releases, open **Launcher settings → Check for updates**. The [Windows reference](PORTABLE.md) explains how to update the installation and keep your saves.
 
 ## Native Linux · experimental
 

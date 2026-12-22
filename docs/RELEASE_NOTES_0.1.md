@@ -2,7 +2,7 @@
 
 [Project home](../README.md) · [Installation](INSTALL.md) · [Controls](../CONTROLS.md) · [Credits](CREDITS.md)
 
-This first review build brings Bodycount to Windows x64 and experimental native Linux x86-64. The portable launcher builds the game locally from the player's Xbox 360 disc and Title Update 1.
+[Version 0.1](https://github.com/linkssy2/Bodycount-More-Bodies-Edition/releases/tag/v0.1) brings Bodycount to Windows x64 and experimental native Linux x86-64. The portable launcher builds the game locally from the player's Xbox 360 disc and Title Update 1.
 
 Put both files in `assets/`. Choose **Install** to verify them, then **Install** again when the launcher says they’re ready. Setup stores the extracted files in `assets/installed/`. On an older installation, choose **Prepare game** to move the extracted files there.
 

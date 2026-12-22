@@ -33,4 +33,4 @@ The Guide uses Microsoft’s Selawik font, Kenney Input Prompts, gamer pictures 
 
 Each dependency retains its own terms. Check `support/licenses/` on Windows or `licenses/` on Linux for the bundled notices. The SDK’s license applies to the SDK. It does not grant rights to the original game or third-party assets. The standalone packages require the player’s own disc and update.
 
-**Review status** · Bodycount-specific redistribution permission for the RexLiveless integration and its artwork still needs confirmation before public distribution. The [source dependency list](../third_party/SOURCE_REQUIRED.md) describes the files excluded from this snapshot.
+The maintainer confirmed permission to distribute the RexLiveless integration and bundled Guide artwork with Bodycount: More Bodies Edition. See the [source dependency list](../third_party/SOURCE_REQUIRED.md) for files that developers need to supply separately.
