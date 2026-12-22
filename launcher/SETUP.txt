@@ -1,13 +1,13 @@
 BODYCOUNT  |  MORE BODIES EDITION
 
-Extract the entire ZIP into a writable folder. Open Bodycount Launcher.exe
-one level above this folder. Choose Game files, select your Bodycount ISO
-or extracted disc folder and Title Update 1, then choose Prepare game.
+Put your Bodycount ISO and Title Update 1 ZIP or raw update here.
+Open bodycount.exe one level above this folder. Choose Install to verify
+both files. When you see Ready to install, choose Install again to begin.
 
 The supported disc has title ID 434D0839 and media ID 41DAC51E.
 Title Update 1 may be a ZIP or raw TU package.
 
-You can also put your ISO and update ZIP here before choosing Prepare game.
+To use files elsewhere or an extracted disc, choose Game files instead.
 With a supported ISO here, the launcher plays your disc's original title loop.
-Game files and shader caches are created locally.
+Setup puts game files in assets/installed and shader caches in game/cache.
 See support/Read me.md for setup details, saves and RecompLauncher.

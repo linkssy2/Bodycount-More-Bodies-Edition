@@ -17,9 +17,18 @@ namespace MoreBodies
 
         static int Main(string[] args)
         {
-            Console.OutputEncoding = new UTF8Encoding(false);
             try
             {
+                if (args.Length == 0)
+                {
+                    using (Process.Start(new ProcessStartInfo(Path.Combine(Runtime.Root, "Bodycount Launcher.exe"))
+                           { WorkingDirectory = Runtime.Root, UseShellExecute = false }))
+                        return 0;
+                }
+                // RecompLauncher captures both pipes even without an attached console.
+                var utf8 = new UTF8Encoding(false);
+                Console.SetOut(new StreamWriter(Console.OpenStandardOutput(), utf8) { AutoFlush = true });
+                Console.SetError(new StreamWriter(Console.OpenStandardError(), utf8) { AutoFlush = true });
                 Environment.SetEnvironmentVariable("RECOMPLAUNCHER", "1");
                 if (args.Length == 1 && args[0] == "launch")
                 {
@@ -31,7 +40,7 @@ namespace MoreBodies
                         return game.ExitCode;
                     }
                 }
-                if (args.Length == 0 || args[0] != "prepare" ||
+                if (args[0] != "prepare" ||
                     args.Skip(1).Any(a => !a.StartsWith("--game=", StringComparison.Ordinal) &&
                                          !a.StartsWith("--update=", StringComparison.Ordinal)))
                     throw new ArgumentException("Use prepare [--game=PATH] [--update=PATH] or launch.");
@@ -49,7 +58,10 @@ namespace MoreBodies
             }
             catch (Exception ex)
             {
-                Console.Error.WriteLine(ex.Message);
+                if (args.Length == 0)
+                    System.Windows.Forms.MessageBox.Show("Could not open Bodycount Launcher.exe. " + ex.Message, "Bodycount");
+                else
+                    Console.Error.WriteLine(ex.Message);
                 return 1;
             }
         }

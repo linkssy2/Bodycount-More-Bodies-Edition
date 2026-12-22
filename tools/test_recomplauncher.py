@@ -25,7 +25,7 @@ def write(path, data):
 class RecompLauncherTests(unittest.TestCase):
     def test_contract(self):
         prepare = MANIFEST["prepare"]
-        self.assertEqual(prepare["program"], ["Bodycount Setup.exe"])
+        self.assertEqual(prepare["program"], ["bodycount.exe"])
         self.assertEqual(prepare["args"], ["prepare", "--game={input:game}", "--update={input:update}"])
         self.assertTrue(prepare["keeps_copy"])
         self.assertEqual(MANIFEST["start"], {"program": prepare["program"], "args": ["launch"]})

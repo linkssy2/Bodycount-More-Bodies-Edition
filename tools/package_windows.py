@@ -21,7 +21,8 @@ REDIST = PROGRAMS / "Microsoft Visual Studio/2022/BuildTools/VC/Redist/MSVC/14.4
 CRT = ("msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll")
 PAYLOAD = "support/payload"
 TOOLS = ("extract_xdvdfs.py", "title_files.py", "title_update/prepare.py", "mission/prepare.py",
-         "menu/extract.py", "menu/pc.py", "menu/reticles.py", "fps/hud.py", "prompts/hud.py")
+         "menu/extract.py", "menu/lzss.py", "menu/pc.py", "menu/reticles.py", "fps/hud.py", "prompts/hud.py",
+         "graphics/shader_inputs.py")
 
 
 def python_files():
@@ -76,11 +77,13 @@ def notices():
 def inputs():
     import tomllib
 
-    for name in ("Bodycount Launcher.exe", "Bodycount Setup.exe"):
+    for name in ("Bodycount Launcher.exe", "bodycount.exe"):
         yield name, LAUNCHER / "portable" / name
     manifest = (ROOT / "recomplauncher.json").read_text("utf-8")
     manifest = manifest.replace("{install}/out/build/release/", "{install}/game/")
-    if "out/build" in manifest or json.loads(manifest)["start"]["program"] != ["Bodycount Setup.exe"]:
+    manifest = manifest.replace("{install}/assets/", "{install}/assets/installed/")
+    commands = json.loads(manifest)
+    if "out/build" in manifest or any(commands[key]["program"] != ["bodycount.exe"] for key in ("start", "prepare")):
         raise ValueError("Unexpected RecompLauncher layout")
     yield "recomplauncher.json", manifest.encode()
     yield "assets/SETUP.txt", ROOT / "launcher/SETUP.txt"
@@ -139,7 +142,7 @@ def package(target):
                 data = source if isinstance(source, bytes) else source.read_bytes()
                 if name == "game/Bodycount.exe" and "--prepare-shaders".encode("utf-16-le") not in data:
                     raise ValueError("Rebuild Bodycount with install-time shader preparation")
-                if name in ("Bodycount Launcher.exe", "Bodycount Setup.exe", "game/Bodycount.exe"):
+                if name in ("Bodycount Launcher.exe", "bodycount.exe", "game/Bodycount.exe"):
                     for forbidden in ("MoreBodies.Title", "BODYCOUNT_LOOK_TRACE", "BODYCOUNT_FPS_TRACE",
                                       "BODYCOUNT_VERIFY_SYNC", "XEX_CAPTURE_DIR", "draws.txt",
                                       str(ROOT), ROOT.as_posix()):

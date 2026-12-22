@@ -54,15 +54,34 @@ namespace MoreBodies
             decoder = null;
         }
 
+#if LAUNCHER_PORTABLE
+        void ReleaseLegacyTitle()
+        {
+            // A paused decoder can still lock the old disc directory during migration.
+            lastSource = null;
+            StopTitle();
+            title = null;
+            Find<Image>("TitleMovie").Source = null;
+            Find<Canvas>("FallbackArt").Visibility = Find<Canvas>("FallbackLogo").Visibility = Visibility.Visible;
+        }
+#endif
+
         async void LoadTitle()
         {
             if (closed || running || busy || loadingTitle || title != null || page != "Home") return;
             string selected = disc;
+#if LAUNCHER_PORTABLE
+            selected = selected ?? assetDisc;
+#endif
             loadingTitle = true;
             try
             {
-                string assets = Path.Combine(Runtime.Root, "assets");
-                string installed = Path.Combine(assets, @"disc\data\gui\video\press_start.bik");
+                string assets = Runtime.AssetsDir;
+                const string movie = @"disc\data\gui\video\press_start.bik";
+                string installed = Path.Combine(Runtime.ContentDir, movie);
+#if LAUNCHER_PORTABLE
+                if (!File.Exists(installed)) installed = Path.Combine(assets, movie);
+#endif
                 string source = selected ?? assets;
                 string stamp = source + "|" + File.GetLastWriteTimeUtc(source).Ticks + "|" +
                     File.GetLastWriteTimeUtc(installed).Ticks;
@@ -79,7 +98,11 @@ namespace MoreBodies
 #endif
                 if (!File.Exists(helper)) return;
                 var path = await Task.Run(() => FindMovie(selected));
+#if LAUNCHER_PORTABLE
+                if (closed || path == null || lastSource != stamp || selected != (disc ?? assetDisc)) return;
+#else
                 if (closed || path == null || selected != disc) return;
+#endif
                 var command = new ProcessStartInfo(helper, "-nostdin -loglevel error -stream_loop -1 -i " +
                     Quote(path) + " -an -pix_fmt bgra -f rawvideo pipe:1") {
                     UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true,
@@ -101,7 +124,7 @@ namespace MoreBodies
                         nextFrame = clock.ElapsedMilliseconds;
                     }
                     await Task.Run(() => ReadFrame(pipe, pixels));
-                    if (closed) return;
+                    if (closed || decoder == null) return;
                     if (title == null)
                     {
                         title = new WriteableBitmap(1280, 720, 96, 96, PixelFormats.Bgr32, null);

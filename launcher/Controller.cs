@@ -22,13 +22,15 @@ namespace MoreBodies
 
         static int player = -1;
         static long nextScan;
-        static bool armed, unavailable;
+        static Navigation navigation;
+        static bool unavailable;
+        internal static bool Connected { get { return player != -1; } }
 
         internal static Key Poll(bool active)
         {
             if (!active)
             {
-                armed = false;
+                navigation = new Navigation();
                 player = -1;
                 nextScan = 0;
                 return Key.None;
@@ -42,35 +44,43 @@ namespace MoreBodies
                     if (player != -1 && player != i) continue;
                     if (XInputGetState((uint)i, out state) != 0) continue;
                     player = i;
-                    return Input(state.Buttons, state.X, state.Y);
+                    return navigation.Input(state.Buttons, state.X, state.Y);
                 }
-                armed = false;
+                navigation = new Navigation();
                 player = -1;
-                nextScan = Stopwatch.GetTimestamp() + Stopwatch.Frequency * 3 / 4;
+                nextScan = Stopwatch.GetTimestamp() + Stopwatch.Frequency / 4;
             }
             catch (DllNotFoundException) { unavailable = true; }
             catch (EntryPointNotFoundException) { unavailable = true; }
             return Key.None;
         }
 
-        static Key Input(int buttons, int x, int y)
+        internal struct Navigation
         {
-            // Require neutral on connect, focus gain and after each menu action.
-            int tilt = Math.Max(Math.Abs(x), Math.Abs(y));
-            if ((buttons & 0x300F) == 0 && tilt < 10000) armed = true;
-            if (!armed) return Key.None;
-            Key key;
-            if ((buttons & 0x2000) != 0) key = Key.Escape;
-            else if ((buttons & 0x1000) != 0) key = Key.Return;
-            else if ((buttons & 1) != 0) key = Key.Up;
-            else if ((buttons & 2) != 0) key = Key.Down;
-            else if ((buttons & 4) != 0) key = Key.Left;
-            else if ((buttons & 8) != 0) key = Key.Right;
-            else if (tilt < 18000) return Key.None;
-            else if (Math.Abs(y) == tilt) key = y > 0 ? Key.Up : Key.Down;
-            else key = x < 0 ? Key.Left : Key.Right;
-            armed = false;
-            return key;
+            int held;
+            bool sampled, centered;
+
+            internal Key Input(int buttons, int x, int y)
+            {
+                // Ignore inputs already held on connect or focus gain. A and B
+                // remain usable while a direction is held, without auto-repeat.
+                int pressed = sampled ? buttons & ~held : 0;
+                held = buttons;
+                sampled = true;
+                int tilt = Math.Max(Math.Abs(x), Math.Abs(y));
+                bool move = centered && tilt >= 18000;
+                if (tilt < 10000) centered = true;
+                else if (move) centered = false;
+                if ((pressed & 0x2000) != 0) return Key.Escape;
+                if ((pressed & 0x1000) != 0) return Key.Return;
+                if ((pressed & 1) != 0) return Key.Up;
+                if ((pressed & 2) != 0) return Key.Down;
+                if ((pressed & 4) != 0) return Key.Left;
+                if ((pressed & 8) != 0) return Key.Right;
+                if (!move) return Key.None;
+                if (Math.Abs(y) == tilt) return y > 0 ? Key.Up : Key.Down;
+                return x < 0 ? Key.Left : Key.Right;
+            }
         }
     }
 }

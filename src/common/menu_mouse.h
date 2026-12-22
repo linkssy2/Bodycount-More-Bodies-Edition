@@ -18,5 +18,6 @@ bool Message(void* hwnd, uint32_t msg, uintptr_t wp, intptr_t lp);
 bool Poll(input::Pad& pad);
 bool PointerVisible();
 bool ChoosingKey();
+void CancelPointer();
 void Reset();
 }  // namespace bodycount::menu

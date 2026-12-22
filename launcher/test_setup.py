@@ -102,12 +102,16 @@ class SetupTests(unittest.TestCase):
         self.assertTrue(backend.PORTABLE)
         self.assertEqual(sys.path[:2], [str(here), str(here / "tools")])
         self.assertEqual(backend.BUILD, self.root / "game")
+        self.assertEqual(backend.SOURCES, self.assets)
+        self.assertEqual(backend.ASSETS, self.assets / "installed")
         return backend
 
     def test_portable_sources(self):
         backend = self.portable()
         (self.assets / "update").mkdir()
         (self.assets / "update/default.xex").touch()
+        backend.ASSETS.mkdir()
+        (backend.ASSETS / "default.xex").touch()
         iso = self.assets / "Disc copy.iso"
         iso.touch()
         package = self.assets / "TU 1.zip"
@@ -124,16 +128,114 @@ class SetupTests(unittest.TestCase):
         raw.write_bytes(bytes(setup.tu.PACKAGE_SIZE))
         self.assertEqual(backend.default_source(False), raw)
 
+    def test_detect_verifies_contents_without_installing(self):
+        backend = self.portable()
+        backend.manifest = lambda: {"disc": self.files}
+        self.assertTrue(all(path is None for path, _ in backend.detect_sources().values()))
+        # Known filenames must never override a valid renamed source.
+        (self.assets / setup.ISO.name).write_bytes(b"wrong disc")
+        (self.assets / setup.tu.ARCHIVE.name).write_bytes(b"incorrect update")
+        for path, message in backend.detect_sources().values():
+            self.assertIsNone(path)
+            self.assertIn("failed", message)
+        iso = self.assets / "Local game.ISO"
+        iso.write_bytes(b"XEX21234")
+        update = self.assets / "Version one.ZIP"
+        shutil.copyfile(setup.tu.ARCHIVE, update)
+        entries = [{"path": name, "directory": False, "offset": i * 4, "size": 4}
+                   for i, name in enumerate(self.files)]
+        inventory = backend.dvd.inventory
+        def read_image(image, size):
+            return {"entries": entries} if size == 8 else inventory(image, size)
+        with patch.object(backend.dvd, "inventory", side_effect=read_image):
+            self.assertEqual(backend.detect_sources(),
+                             {"game": (iso, "Disc verified"), "update": (update, "TU1 verified")})
+            self.assertEqual(backend.default_source(True), iso)
+            self.assertEqual(backend.default_source(False), update)
+            self.assertFalse(self.disc.exists())
+            self.assertFalse((self.assets / "update").exists())
+            self.assertFalse((self.assets / backend.READY).exists())
+            self.assertFalse(backend.ASSETS.exists())
+            # A same-sized change to the last file must invalidate the ISO.
+            iso.write_bytes(b"XEX21230")
+            self.assertIsNone(backend.detect_sources()["game"][0])
+            backend.ASSETS.mkdir()
+            with self.assertRaises(backend.WrongInput):
+                backend.disc(iso, self.files, True, lambda *_: None)
+            self.assertEqual(list(backend.ASSETS.iterdir()), [])
+
+    def test_duplicate_verified_sources_need_a_choice(self):
+        backend = self.portable()
+        backend.manifest = lambda: {"disc": self.files}
+        for name in ("First", "Second"):
+            shutil.copytree(self.source, self.assets / name)
+        raw = self.assets / "Title update"
+        raw.write_bytes(setup.tu.read_package())
+        self.assertEqual(backend.detect_sources()["update"][0], raw)
+        shutil.copyfile(setup.tu.ARCHIVE, self.assets / "Backup.zip")
+        for path, message in backend.detect_sources().values():
+            self.assertIsNone(path)
+            self.assertIn("Choose one", message)
+        steps = []
+        choice = self.assets / "First"
+        selected = backend.detect_sources(choice, raw, lambda n, text: steps.append((n, text)))
+        self.assertEqual(selected, {"game": (choice, "Disc verified"), "update": (raw, "TU1 verified")})
+        self.assertIn((80, "Game files verified"), steps)
+        self.assertEqual(steps[-1], (85, "Checking Title Update 1"))
+        self.assertIsNone(backend.detect_sources(choice, choice / "default.xex")["update"][0])
+        self.assertFalse(self.disc.exists())
+        for game in (True, False):
+            with self.assertRaises(backend.WrongInput):
+                backend.default_source(game)
+
+    def test_legacy_install_moves_only_on_prepare(self):
+        backend = self.portable()
+        data = {"disc/default.xex": b"XEX2", "update/default.xexp": b"TU1",
+                "pc/platform/config_platform.dat": b"PC"}
+        files = {}
+        for name, content in data.items():
+            path = self.assets / name
+            path.parent.mkdir(parents=True)
+            path.write_bytes(content)
+            group, item = name.split("/", 1)
+            files[group] = {item: (len(content), backend.digest(path))}
+        backend.manifest = lambda: files
+        marker = self.assets / backend.READY
+        marker.write_bytes(b"previous")
+        before = self.disc.stat().st_ino
+        self.assertFalse(backend.source_candidates(True))
+        with self.assertRaisesRegex(ValueError, "Choose Prepare game"):
+            backend.setup(SimpleNamespace(action="verify"), lambda *_: None)
+        self.assertTrue(marker.exists())
+        self.assertFalse(backend.ASSETS.exists())
+        for name in ("game.ISO", "update.zip", "SETUP.txt"):
+            (self.assets / name).write_bytes(b"keep")
+        # Conflicts must be detected before any rename.
+        conflict = backend.ASSETS / "pc"
+        conflict.mkdir(parents=True)
+        with self.assertRaisesRegex(ValueError, "both copies"):
+            backend.migrate_installed()
+        self.assertTrue(self.disc.is_dir())
+        conflict.rmdir()
+        backend.migrate_installed()
+        backend.migrate_installed()
+        self.assertEqual((backend.ASSETS / "disc").stat().st_ino, before)
+        self.assertEqual((backend.ASSETS / backend.READY).read_bytes(), b"previous")
+        for name, content in data.items():
+            self.assertEqual((backend.ASSETS / name).read_bytes(), content)
+        self.assertEqual({p.name for p in self.assets.iterdir()}, {"game.ISO", "update.zip", "SETUP.txt", "installed"})
+
     def portable_install(self):
         backend = self.portable()
         (backend.HERE / "portable_build.py").touch()
         files = {"disc": self.files, "update": {"default.xex": self.files["default.xex"]}, "pc": {}}
         backend.manifest = lambda: files
-        self.install(self.source)
-        (self.assets / "update").mkdir()
-        (self.assets / "update/default.xex").write_bytes(b"XEX2")
+        backend.ASSETS.mkdir()
+        backend.disc(self.source, self.files, True, lambda *_: None)
+        (backend.ASSETS / "update").mkdir()
+        (backend.ASSETS / "update/default.xex").write_bytes(b"XEX2")
         for name in backend.GUI:
-            target = self.assets / "pc/gui" / name
+            target = backend.ASSETS / "pc/gui" / name
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(b"menu")
         save = backend.BUILD / "hdd/test.sav"
@@ -142,7 +244,7 @@ class SetupTests(unittest.TestCase):
         for name in backend.RUNTIME:
             if name != "Bodycount.dll":
                 (backend.BUILD / name).write_bytes(b"MZ" + backend.TU1.encode())
-        marker = self.assets / backend.READY
+        marker = backend.ASSETS / backend.READY
         marker.write_bytes(b"previous")
         calls = []
 
@@ -157,18 +259,35 @@ class SetupTests(unittest.TestCase):
         self.enterContext(patch.object(backend, "warm_shaders"))
         return backend, marker, save, calls
 
-    def test_fresh_setup_needs_no_distributed_shader_files(self):
+    def test_fresh_setup_prepares_shaders_before_play(self):
         backend = self.portable()
-        with patch.object(backend.subprocess, "run") as run:
+        cache = backend.BUILD / "cache"
+        self.assertFalse(cache.exists())
+        def prepare(*args, **kwargs):
+            cache.mkdir(parents=True)
+            for name in ("shaders.bin", "shaders_dxbc.bin", "shaders_spirv.bin", "pipelines.bin"):
+                (cache / name).write_bytes(b"local shader cache")
+            return SimpleNamespace(returncode=0)
+        with patch.object(backend, "prepare_shader_inputs") as inputs, \
+                patch.object(backend.subprocess, "run", side_effect=prepare) as run:
             backend.warm_shaders(lambda *_: None)
-            run.assert_not_called()
+            inputs.assert_called_once()
+            self.assertIn("--prepare-shaders", run.call_args.args[0])
+        (cache / "shaders.bin").write_bytes(b"DXIL")
+        with patch.object(backend, "prepare_shader_inputs"), \
+                patch.object(backend.subprocess, "run", return_value=SimpleNamespace(returncode=0)):
+            with self.assertRaisesRegex(ValueError, "no shaders.bin"):
+                backend.warm_shaders(lambda *_: None)
 
     def test_local_cache_is_preserved_on_warmup(self):
         backend = self.portable()
         cache = backend.BUILD / "cache/pipelines.bin"
         cache.parent.mkdir(parents=True, exist_ok=True)
         cache.write_bytes(b"local")
-        with patch.object(backend.subprocess, "run", return_value=SimpleNamespace(returncode=0)) as run:
+        for name in ("shaders.bin", "shaders_dxbc.bin", "shaders_spirv.bin"):
+            (cache.parent / name).write_bytes(b"local shader cache")
+        with patch.object(backend, "prepare_shader_inputs"), \
+                patch.object(backend.subprocess, "run", return_value=SimpleNamespace(returncode=2)) as run:
             backend.warm_shaders(lambda *_: None)
             self.assertIn("--prepare-shaders", run.call_args.args[0])
         self.assertEqual(cache.read_bytes(), b"local")
@@ -199,7 +318,7 @@ class SetupTests(unittest.TestCase):
     def test_portable_upgrade(self):
         backend, marker, save, calls = self.portable_install()
         backend.GUI = ("one.xml", "two.xml")
-        pc = self.assets / "pc/gui"
+        pc = backend.ASSETS / "pc/gui"
         version = b"first"
 
         def generate(*command, cwd):
@@ -255,7 +374,7 @@ class SetupTests(unittest.TestCase):
     def test_upgrade_requires_provenance_and_rechecks_before_replace(self):
         backend = self.portable()
         backend.GUI = ("one.xml",)
-        pc = self.assets / "pc"
+        pc = backend.ASSETS / "pc"
         path = pc / "gui/one.xml"
         path.parent.mkdir(parents=True)
         path.write_bytes(b"old")

@@ -1180,20 +1180,24 @@ ID3D11RasterizerState* D3D11Backend::RasterState(const StateKey& k) {
     return state.Get();
 }
 
+bool CompilePassShader(Pass p, ShaderStage stage, std::vector<uint8_t>& code) {
+    static const char* const kEntries[] = {"resolve", "resolve", "resolve", "blit", "clear_depth"};
+    bool vertex = stage == ShaderStage::Vertex;
+    std::string defs = std::string("#define MS ") + (p == Pass::ResolveMs ? "1" : "0") + "\n#define FILTER " +
+                       (p == Pass::ResolveFilter ? "1" : "0") + "\n";
+    std::string source = defs + "#define " + (vertex ? "vs" : kEntries[size_t(p)]) + " main\n" + kPassHlsl;
+    return CompileHlsl(source, vertex ? L"vs_5_0" : L"ps_5_0", code, ShaderTarget::Dxbc);
+}
+
 // kPassHlsl's vertex shader and the pass's pixel shader, compiled once
 bool D3D11Backend::EnsurePass(Pass p) {
     if (pass_ps_[size_t(p)]) return true;
-    static const char* const kEntries[] = {"resolve", "resolve", "resolve", "blit", "clear_depth"};
-    bool ms = p == Pass::ResolveMs;
-    std::string defs = std::string("#define MS ") + (ms ? "1" : "0") + "\n#define FILTER " +
-                       (p == Pass::ResolveFilter ? "1" : "0") + "\n";
     std::vector<uint8_t> code;
     if (!pass_vs_) {
-        if (!CompileHlsl(defs + "#define vs main\n" + kPassHlsl, L"vs_5_0", code, ShaderTarget::Dxbc)) return false;
+        if (!CompilePassShader(p, ShaderStage::Vertex, code)) return false;
         if (FAILED(dev_->CreateVertexShader(code.data(), code.size(), nullptr, &pass_vs_))) return false;
     }
-    std::string ps = defs + "#define " + kEntries[size_t(p)] + " main\n" + kPassHlsl;
-    if (!CompileHlsl(ps, L"ps_5_0", code, ShaderTarget::Dxbc)) return false;
+    if (!CompilePassShader(p, ShaderStage::Pixel, code)) return false;
     return SUCCEEDED(dev_->CreatePixelShader(code.data(), code.size(), nullptr, &pass_ps_[size_t(p)]));
 }
 
@@ -2473,5 +2477,14 @@ bool D3D11Backend::QueryResult(uint32_t q, uint32_t& samples) {
 }  // namespace
 
 std::unique_ptr<Backend> CreateD3D11Backend() { return std::make_unique<D3D11Backend>(); }
+
+bool PrepareD3D11PassShaders() {
+    std::vector<uint8_t> code;
+    // Init creates the shared vertex shader on the first Resolve pass.
+    if (!CompilePassShader(Pass::Resolve, ShaderStage::Vertex, code)) return false;
+    for (uint32_t i = 0; i < uint32_t(Pass::Count); ++i)
+        if (!CompilePassShader(Pass(i), ShaderStage::Pixel, code)) return false;
+    return true;
+}
 
 }  // namespace gpu

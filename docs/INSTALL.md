@@ -10,11 +10,13 @@
 
 Use the Windows ZIP or Linux tarball from **Releases**. GitHub’s source archives contain developer files. To verify a download, compare its SHA-256 with `SHA256SUMS.txt`. Use `Get-FileHash -Algorithm SHA256` in PowerShell or `sha256sum` on Linux with the archive name.
 
+Setup stores generated game files under `assets/installed` on Windows and Linux. Your original ISO and title update package stay in `assets`. If you have an earlier installation, choose **Prepare game** to move its extracted files into the new folder.
+
 ## Windows
 
-1. Extract the Windows ZIP completely. Open **Bodycount Launcher.exe** from the extracted folder.
-2. Select **Game files**. Choose your ISO or extracted disc folder and TU1. Alternatively, place one ISO and the update ZIP in the launcher’s `assets` folder.
-3. Click **Prepare game**. Setup verifies the inputs, creates the PC menus and compiles `game/Bodycount.dll`. Python and the compiler are included. Keep the launcher open until setup finishes.
+1. Extract the Windows ZIP completely. Open **bodycount.exe** in the top folder.
+2. Place your ISO and Title Update 1 ZIP or raw update in the launcher’s `assets` folder. Choose **Install** to verify both files. For another location or an extracted disc, choose the sources in **Game files**.
+3. When **Ready to install** appears, click **Install** again. Setup creates the PC menus, compiles `game/Bodycount.dll` and prepares shaders for all three graphics APIs. On supported Direct3D 12 devices it also builds the recorded pipelines. Python and the compiler are included. Keep the launcher open until setup finishes.
 4. Select **Play**. At the title screen, click or press **Enter**. Confirm brightness and the autosave notice on the first launch.
 5. Open **Options → Video** for the renderer and monitor settings. Try **Desktop** resolution with **Match Display** first. Select **Campaign** or scroll through **Bodycount Mode** to replay a mission.
 
@@ -32,7 +34,7 @@ cd Bodycount-More-Bodies-Edition-Linux-x86_64
 ./Bodycount.sh
 ```
 
-Choose the game and update in **Game files**. The first setup compiles `Bodycount.so`. To prepare and launch without GTK, substitute your own paths below.
+Place the ISO and Title Update 1 ZIP or raw update in `assets/`. Choose **Install** to verify both files and **Install** again to begin setup. Use **Game files** for another location. The first setup compiles `Bodycount.so` and the Vulkan shaders. To prepare and launch without GTK, substitute your own paths below.
 
 ```sh
 ./Bodycount.sh --prepare --game "/path/to/Bodycount.iso" --update "/path/to/TU1.zip"
@@ -61,11 +63,12 @@ The profile folders may contain personal information. Keep them private. When mo
 
 | Symptom | What to check |
 | --- | --- |
-| Install remains visible | Open **Game files** and check the selected folder contains `default.xex`. Verify the update media ID, then run **Prepare game** again. |
-| More than one ISO or ZIP | Select the exact files in **Game files**. Setup avoids choosing among ambiguous sources. |
+| Install appears a second time | After both files pass verification, select **Install** again to start setup. |
+| Verification fails | Open **Game files** and check the selected ISO or extracted folder and the update media ID. An extracted disc must contain `default.xex`. |
+| More than one matching ISO or update | Choose the copy you want in **Game files**. Setup ignores unrelated files. |
 | Setup reports a changed file | Back up the affected file and use **Verify files**. Try a fresh extraction in another folder if the bundled tools are damaged. |
 | The title artwork is missing | The original movie comes from the verified disc. Check the selected ISO and restart the launcher after the copy finishes. Built-in artwork remains available. |
-| A new area stutters | The renderer compiles shaders locally on first use. Keep the cache between sessions. Switching graphics APIs starts a separate cache. |
+| A new area stutters | Keep the cache between sessions. Rerun **Prepare game** after a driver change or if the cache is missing. New effects and device-specific Vulkan pipelines can still require work during play. |
 | A high frame rate still looks capped | Check **Frame Limit → Unlimited**, **V-Sync → Off**, display refresh and any external frame cap. |
 | Surround output sounds wrong | Try **Game Mix → Surround** and **Speaker Output → Auto**. The original 5.1 mix is mapped to the available speakers. |
 

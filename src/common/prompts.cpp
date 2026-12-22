@@ -331,6 +331,7 @@ void Install() {
     gpu::texturedumper::SetRuntimePack({Variant, CoversAtlas, Generate});
 }
 
+bool KeyboardMouse() { return keyboard_mouse.load(); }
 void SetKeyboardMouse(bool active) { keyboard_mouse.store(active); }
 void SetGameplay(bool active) { gameplay.store(active); }
 }  // namespace bodycount::prompts

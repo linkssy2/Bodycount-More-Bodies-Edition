@@ -23,7 +23,13 @@
      <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
     </Border>
     <ControlTemplate.Triggers>
-     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Background" Value="#14537D"/><Setter Property="BorderBrush" Value="#6CE8FF"/></Trigger>
+     <MultiDataTrigger>
+      <MultiDataTrigger.Conditions>
+       <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True"/>
+       <Condition Binding="{Binding ForceCursor, RelativeSource={RelativeSource AncestorType=Window}}" Value="False"/>
+      </MultiDataTrigger.Conditions>
+      <Setter TargetName="Surface" Property="Background" Value="#14537D"/><Setter Property="BorderBrush" Value="#6CE8FF"/>
+     </MultiDataTrigger>
      <Trigger Property="IsKeyboardFocused" Value="True"><Setter Property="BorderBrush" Value="#FFCA40"/><Setter Property="Foreground" Value="#FFD65F"/></Trigger>
      <Trigger Property="IsPressed" Value="True"><Setter TargetName="Surface" Property="Background" Value="#1976A6"/></Trigger>
      <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Surface" Property="Opacity" Value=".48"/><Setter Property="Cursor" Value="Arrow"/></Trigger>
@@ -84,7 +90,13 @@
       <Setter TargetName="Track" Property="Background" Value="#0D679D"/><Setter TargetName="Track" Property="BorderBrush" Value="#56D8FF"/>
       <Setter TargetName="Knob" Property="Fill" Value="#FFCB2A"/><Setter TargetName="Knob" Property="HorizontalAlignment" Value="Right"/>
      </Trigger>
-     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Row" Property="Background" Value="#124475"/></Trigger>
+     <MultiDataTrigger>
+      <MultiDataTrigger.Conditions>
+       <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True"/>
+       <Condition Binding="{Binding ForceCursor, RelativeSource={RelativeSource AncestorType=Window}}" Value="False"/>
+      </MultiDataTrigger.Conditions>
+      <Setter TargetName="Row" Property="Background" Value="#124475"/>
+     </MultiDataTrigger>
      <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Row" Property="BorderBrush" Value="#FFBF20"/></Trigger>
     </ControlTemplate.Triggers>
    </ControlTemplate></Setter.Value></Setter>

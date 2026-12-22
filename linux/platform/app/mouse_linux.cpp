@@ -168,8 +168,16 @@ bool Message(void* handle, uint32_t msg, uintptr_t wp, intptr_t lp, intptr_t* re
             break;
         default: return false;
     }
-    prompts::SetKeyboardMouse(true);
+    if (msg != WM_LBUTTONUP && msg != WM_RBUTTONUP && msg != WM_MBUTTONUP && msg != WM_XBUTTONUP &&
+        (msg != WM_MOUSEWHEEL || GET_WHEEL_DELTA_WPARAM(wp)))
+        prompts::SetKeyboardMouse(true);
     return true;
+}
+
+void ClearTaps() {
+    std::lock_guard lock(buttons);
+    pressed.until.fill(0);
+    pressed.wheel_up = pressed.wheel_down = 0;
 }
 
 Buttons ReadButtons() {

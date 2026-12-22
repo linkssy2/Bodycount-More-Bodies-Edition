@@ -1,6 +1,14 @@
-# Keyboard and mouse
+# Controls
 
 [Project home](README.md) · [Installation](docs/INSTALL.md)
+
+## Controller
+
+Prompts follow the device you're using. Move either thumbstick in the main menu or Pause to hide the pointer and navigate. Move or click the mouse to bring the pointer back.
+
+In **Video**, **Audio** and **Keyboard & Mouse**, use the D-pad or left stick to move up and down and change values left and right. **LB** and **RB** jump to the nearest row in the next column. Press **A** on a binding to start assigning a keyboard or mouse input. Press **B** to cancel or go back.
+
+## Keyboard and mouse
 
 Open **Options → Keyboard and Mouse** from the main menu or pause screen. Click an action and press a key, click a mouse button or scroll one step. **Escape** cancels. Assigning an occupied input swaps the two actions. The prompt images update with your bindings.
 

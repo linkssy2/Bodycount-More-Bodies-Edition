@@ -5,6 +5,7 @@ import fcntl
 import json
 import os
 from pathlib import Path
+import subprocess
 import sys
 from tempfile import TemporaryDirectory
 from zipfile import BadZipFile
@@ -22,6 +23,19 @@ def publish(path, data):
         staged.replace(path)
 
 
+def prepare_shaders(backend, progress):
+    progress(98, "Reading shaders from the verified game files")
+    backend.prepare_shader_inputs()
+    backend.local(ROOT / "logs/shader-preparation.log")
+    progress(99, "Compiling and verifying Vulkan shaders")
+    result = subprocess.run([backend.local(ROOT / "Bodycount"), "--prepare-shaders"], cwd=ROOT,
+                            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, text=True)
+    if result.returncode:
+        raise ValueError(f"Vulkan shader preparation failed ({result.returncode}). See logs/shader-preparation.log.")
+    for line in result.stdout.splitlines():
+        progress(99, line)
+
+
 def setup(args, progress):
     if PAYLOAD.resolve() != PAYLOAD or not (PAYLOAD / "setup_backend.py").is_file():
         raise ValueError("Restore support/payload from the Linux archive.")
@@ -29,7 +43,6 @@ def setup(args, progress):
     from build_guest import ensure_guest
 
     prepare = args.action == "prepare"
-    marker = backend.local(ROOT / "assets" / backend.READY)
     pending = backend.local(backend.PENDING)
     record = backend.local(backend.OVERLAYS)
     with backend.local(ROOT / ".launcher.lock").open("a") as lock:
@@ -37,6 +50,9 @@ def setup(args, progress):
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             raise ValueError("Close Bodycount or wait for setup to finish.") from None
+        if prepare:
+            backend.migrate_installed()
+        marker = backend.local(backend.ASSETS / backend.READY)
         try:
             previous = json.loads(marker.read_bytes())
         except (FileNotFoundError, ValueError):
@@ -58,11 +74,16 @@ def setup(args, progress):
                 raise ValueError("Missing PC menu record. Choose Prepare game.")
             hashes = json.loads(record.read_bytes())
             for name in backend.GUI:
-                file = backend.local(ROOT / "assets/pc/gui" / name)
+                file = backend.local(backend.ASSETS / "pc/gui" / name)
                 if not isinstance(hashes, dict) or backend.digest(file) != hashes.get("gui/" + name):
                     raise ValueError(f"PC menu changed. Preserve your edits and choose Prepare game. {name}")
 
-        identity = ensure_guest(ROOT, previous, prepare, progress)
+        identity = ensure_guest(ROOT, backend.ASSETS, previous, prepare, progress)
+        cache = backend.local(ROOT / "cache/shaders_spirv.bin")
+        if prepare:
+            prepare_shaders(backend, progress)
+        if not cache.is_file() or cache.stat().st_size <= 8:
+            raise ValueError("Missing Vulkan shader cache. Check write access and choose Prepare game.")
         if prepare:
             progress(99, "Finalizing Bodycount")
             publish(marker, identity)

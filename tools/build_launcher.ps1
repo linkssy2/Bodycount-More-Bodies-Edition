@@ -15,8 +15,8 @@ $icon = Join-Path $stage 'Bodycount.ico'
 $png = Join-Path $stage 'Bodycount.png'
 & "$PSScriptRoot\build_icon.ps1" -OutputPath $icon -PngPath $png
 if (!$Testing) {
-    $helper = Join-Path $dest 'Bodycount Setup.exe'
-    & $compiler /nologo /platform:x64 /optimize+ /warnaserror+ /target:exe $defines $hashes "/win32icon:$icon" "/out:$helper" "$source\RecompLauncher.cs" "$source\Runtime.cs"
+    $helper = Join-Path $dest 'bodycount.exe'
+    & $compiler /nologo /platform:x64 /optimize+ /warnaserror+ /target:winexe /reference:System.Windows.Forms.dll $defines $hashes "/win32icon:$icon" "/out:$helper" "$source\RecompLauncher.cs" "$source\Runtime.cs"
     if ($LASTEXITCODE) { throw "RecompLauncher helper compilation failed with exit code $LASTEXITCODE." }
     $helper
     if ($SetupOnly) { return }

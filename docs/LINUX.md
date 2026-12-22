@@ -8,9 +8,17 @@ Use a writable Linux filesystem with executable files enabled. Allow at least 9 
 
 The build targets Ubuntu 22.04 or a compatible desktop with glibc 2.35 or newer, libstdc++, a Vulkan 1.3 driver and Python 3.10 or newer. The graphical launcher uses GTK 3 and PyGObject. Install the librsvg GdkPixbuf loader for the animated artwork. On Ubuntu the desktop packages include `python3-gi`, `gir1.2-gtk-3.0` and `librsvg2-common`.
 
-Run `./Bodycount.sh` and select your ISO or extracted disc folder and update. The first install verifies the files and builds Bodycount.so locally. This can take several minutes. Use the in-game Options menu for graphics, sound and controls.
+Place your ISO and Title Update 1 ZIP or raw update in `assets/`. Run `./Bodycount.sh` and choose **Install** to verify both files. When both pass, choose **Install** again to begin setup. For other locations, an extracted disc or multiple matching copies, select the sources in **Game files**. The first install builds Bodycount.so locally. This can take several minutes. Use the in-game Options menu for graphics, sound and controls.
 
 The launcher plays the original muted title background from your installed disc. It can also read the movie before setup from a supported ISO placed in `assets/`. It checks the movie and caches just that file in `cache/launcher/`. Reduced motion shows a still frame. The built-in artwork remains available without the game.
+
+Setup puts the disc files, applied update, PC menus and shader inputs in `assets/installed`. Choose **Prepare game** to move an earlier installation there. Your ISO and update package stay where you put them.
+
+## Controller
+
+In the main menu and Pause, move either thumbstick to switch to controller prompts and navigate. Move or click the mouse to bring the pointer back.
+
+In Video, Audio and Keyboard & Mouse, use the D-pad or left stick to move between rows and change values. **LB** and **RB** switch columns. Press **A** on a binding to assign a key or mouse button. **B** cancels or goes back.
 
 ## Terminal and RecompLauncher
 
@@ -22,4 +30,4 @@ The following commands work without GTK. Replace the example paths with your fil
 ./Bodycount.sh --play
 ```
 
-To import this installation in RecompLauncher, select the included `recomplauncher.json`. Keep the entire directory together when moving it. Shaders and pipelines compile during play, so new areas can stutter on first visit. Back up the `hdd/` directory and your settings before replacing an installation. Keep your prepared game files, cache, profile and saves private. Share only the original clean archive.
+To import this installation in RecompLauncher, select the included `recomplauncher.json`. Keep the entire directory together when moving it. Setup compiles Vulkan shaders from your verified files before first launch using variants recorded across all 17 mission openings. Vulkan still builds device-specific pipelines during play. New effects and driver changes can cause stutter. Back up the `hdd/` directory and your settings before replacing an installation. Keep your prepared game files, cache, profile and saves private. Share only the original clean archive.

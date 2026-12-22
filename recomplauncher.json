@@ -23,11 +23,11 @@
     }
   ],
   "start": {
-    "program": ["Bodycount Setup.exe"],
+    "program": ["bodycount.exe"],
     "args": ["launch"]
   },
   "prepare": {
-    "program": ["Bodycount Setup.exe"],
+    "program": ["bodycount.exe"],
     "args": ["prepare", "--game={input:game}", "--update={input:update}"],
     "label": "Verify Bodycount, apply Title Update 1 and prepare PC files",
     "keeps_copy": true,

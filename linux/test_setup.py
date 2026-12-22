@@ -15,12 +15,37 @@ sys.path[:0] = [str(ROOT / "linux"), str(ROOT / "launcher")]
 import setup
 import setup_backend as backend
 import build_guest
+import frontend
 
 
 def put(path, data):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(data)
     return path
+
+
+class LinuxSources(unittest.TestCase):
+    def test_assets_changes_and_installed_directories(self):
+        with TemporaryDirectory() as temp, patch.object(frontend, "ROOT", Path(temp)):
+            assets = frontend.ROOT / "assets"
+            self.assertEqual(frontend.source_stamp(), ())
+            for folder in ("disc", "update", "pc", "installed", "installed/disc"):
+                put(assets / folder / "default.xex", b"installed")
+            put(assets / backend.READY, b"legacy")
+            put(assets / "installed" / backend.READY, b"current")
+            self.assertEqual(frontend.source_stamp(), ())
+            iso = put(assets / "My Disc.ISO", b"partial")
+            start = frontend.source_stamp()
+            self.assertTrue(start)
+            iso.write_bytes(b"finished")
+            complete = frontend.source_stamp()
+            self.assertNotEqual(complete, start)
+            update = put(assets / "Patch.ZIP", b"update")
+            self.assertNotEqual(frontend.source_stamp(), complete)
+            update.unlink()
+            self.assertEqual(frontend.source_stamp(), complete)
+            put(assets / "My disc" / "default.xex", b"source")
+            self.assertNotEqual(frontend.source_stamp(), complete)
 
 
 class LinuxSetup(unittest.TestCase):
@@ -30,37 +55,114 @@ class LinuxSetup(unittest.TestCase):
         root = self.root = Path(temp.name)
         payload = root / "support/payload"
         put(payload / "setup_backend.py", b"")
-        self.menu = put(root / "assets/pc/gui/screen.xml", b"<menu/>")
-        self.marker = root / "assets" / backend.READY
+        self.sources = root / "assets"
+        self.installed = self.sources / "installed"
+        self.menu = put(self.installed / "pc/gui/screen.xml", b"<menu/>")
+        self.marker = self.installed / backend.READY
         self.pending = root / "support/.prepare-required"
         self.overlay = root / "support/.bodycount-overlays-v1.json"
         self.args = SimpleNamespace(action="prepare")
         for patches in (patch.multiple(setup, ROOT=root, PAYLOAD=payload),
-                        patch.multiple(backend, PENDING=self.pending, OVERLAYS=self.overlay, GUI=("screen.xml",))):
+                        patch.multiple(frontend, ROOT=root, INSTALLED=self.installed, MARKER=self.marker,
+                                       HOST=root / "Bodycount", MODULE=root / "Bodycount.so"),
+                        patch.multiple(backend, ROOT=root, PORTABLE=True, ASSETS=self.installed, SOURCES=self.sources,
+                                       PENDING=self.pending, OVERLAYS=self.overlay, GUI=("screen.xml",))):
             patches.start()
             self.addCleanup(patches.stop)
+
+    def test_legacy_files_offer_prepare_without_source_media(self):
+        identity = {"format": 1, "title": "434D0839", "image_sha1": backend.TU1}
+        old = put(self.sources / backend.READY, json.dumps(identity).encode())
+        put(frontend.HOST, b"host")
+        put(frontend.MODULE, b"module")
+        disc = put(self.sources / "disc/default.xex", b"disc")
+        update = put(self.sources / "update/default.xex", b"update")
+        put(self.installed / "pc/gui/menus/in_game/pc_menus.xml", b"<menu/>")
+        (self.installed / "pc").rename(self.sources / "pc")
+        config = put(self.sources / "pc/platform/config_platform.dat", b"pc")
+        self.assertTrue(frontend.existing_files())
+        self.assertFalse(frontend.ready())
+        with self.assertRaisesRegex(ValueError, "existing installation"):
+            frontend.launch()
+        self.args.action = "verify"
+        with patch.object(backend, "migrate_installed") as migrate:
+            with self.assertRaisesRegex(ValueError, "Prepare game"):
+                setup.setup(self.args, print)
+            migrate.assert_not_called()
+        self.assertEqual(old.read_bytes(), json.dumps(identity).encode())
+        # Resume after only the first directory was moved.
+        disc.parent.rename(self.installed / "disc")
+        self.assertTrue(frontend.existing_files())
+        self.assertFalse(frontend.ready())
+        self.args.action = "prepare"
+        files = {"update": {"default.xex": (6, backend.digest(update))},
+                 "pc": {"platform/config_platform.dat": (2, backend.digest(config))}}
+        put(self.root / "cache/shaders_spirv.bin", b"SPRV\x02\0\0\0compiled")
+        with patch.object(backend, "manifest", return_value=files), \
+                patch.object(backend, "prepare_assets", return_value={}), \
+                patch.object(build_guest, "ensure_guest", return_value=identity) as guest, \
+                patch.object(setup, "prepare_shaders"):
+            setup.setup(self.args, print)
+            guest.assert_called_once_with(self.root, self.installed, identity, True, print)
+        self.assertFalse(old.exists())
+        self.assertFalse(update.exists())
+        self.assertTrue(self.menu.exists())
+        self.assertEqual(frontend.ready(), identity)
+        self.pending.touch()
+        self.assertFalse(frontend.ready())
 
     def test_ready_check_lock_and_changed_overlay(self):
         record = {"gui/screen.xml": backend.digest(self.menu)}
         self.pending.touch()
-        with patch.object(backend, "prepare_assets", side_effect=[record, None, None]), \
+        put(self.root / "cache/shaders_spirv.bin", b"SPRV\x02\0\0\0compiled")
+        with patch.object(backend, "migrate_installed") as migrate, \
+                patch.object(backend, "prepare_assets", side_effect=[record, None, None]), \
+                patch.object(setup, "prepare_shaders") as shaders, \
                 patch.object(build_guest, "ensure_guest", return_value={"module": "test"}):
             with (self.root / ".launcher.lock").open("a") as lock:
                 fcntl.flock(lock, fcntl.LOCK_EX)
                 with self.assertRaisesRegex(ValueError, "Close Bodycount"):
                     setup.setup(self.args, print)
+                migrate.assert_not_called()
             setup.setup(self.args, print)
+            migrate.assert_called_once_with()
             self.assertFalse(self.pending.exists())
             self.assertEqual(json.loads(self.overlay.read_bytes()), record)
             self.assertTrue(self.marker.is_file())
             self.args.action = "verify"
             setup.setup(self.args, print)
+            migrate.assert_called_once_with()
+            shaders.assert_called_once_with(backend, print)
             self.menu.write_bytes(b"edited")
             with self.assertRaisesRegex(ValueError, "PC menu changed"):
                 setup.setup(self.args, print)
             self.assertEqual(self.menu.read_bytes(), b"edited")
             self.pending.touch()
             with self.assertRaisesRegex(ValueError, "Prepare game"):
+                setup.setup(self.args, print)
+
+    def test_shader_cache_required_before_ready(self):
+        cache = self.root / "cache/shaders_spirv.bin"
+        with patch.object(backend, "prepare_assets", return_value={}), \
+                patch.object(build_guest, "ensure_guest", return_value={"module": "test"}), \
+                patch.object(backend, "prepare_shader_inputs") as extract, \
+                patch.object(setup.subprocess, "run", return_value=SimpleNamespace(returncode=7, stdout="")) as run:
+            with self.assertRaisesRegex(ValueError, "shader preparation failed"):
+                setup.setup(self.args, print)
+            extract.assert_called_once_with()
+            self.assertEqual(run.call_args.args[0], [self.root / "Bodycount", "--prepare-shaders"])
+            self.assertFalse(self.marker.exists())
+            run.return_value.returncode = 0
+            with self.assertRaisesRegex(ValueError, "Missing Vulkan shader cache"):
+                setup.setup(self.args, print)
+            self.assertFalse(self.marker.exists())
+            put(cache, b"SPRV\x02\0\0\0compiled")
+            setup.setup(self.args, print)
+            self.assertTrue(self.marker.is_file())
+            self.assertEqual(cache.read_bytes(), b"SPRV\x02\0\0\0compiled")
+            self.args.action = "verify"
+            cache.unlink()
+            with self.assertRaisesRegex(ValueError, "Missing Vulkan shader cache"):
                 setup.setup(self.args, print)
 
     def test_failed_prepare_invalidates_only_marker(self):
@@ -79,7 +181,8 @@ class LinuxSetup(unittest.TestCase):
         except ValueError as error:
             self.skipTest(str(error))
         shutil.copy("/bin/true", self.root / "Bodycount")
-        image = put(self.root / "assets/update/default.xex", b"fixture")
+        image = put(self.installed / "update/default.xex", b"fixture")
+        put(self.sources / "update/default.xex", b"wrong legacy image")
         (kit / "xdk").mkdir(parents=True)
         config = put(kit / "config/game.toml", b"test")
         inc = kit / "include"
@@ -102,7 +205,7 @@ for i in range(128):
         module = self.root / "Bodycount.so"
         with patch.object(build_guest, "TU1", hashlib.sha1(image.read_bytes()).hexdigest()):
             def build(record, prepare):
-                return build_guest.ensure_guest(self.root, record, prepare, lambda *_: None)
+                return build_guest.ensure_guest(self.root, self.installed, record, prepare, lambda *_: None)
 
             record = build({}, True)
             self.assertEqual(backend.digest(module), record["module"])

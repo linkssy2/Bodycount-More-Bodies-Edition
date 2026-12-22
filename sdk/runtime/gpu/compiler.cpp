@@ -343,8 +343,11 @@ bool PrepareShaderCaches() {
     for (size_t i = 0; i < kShaderTargets; ++i) {
         auto& s = S(ShaderTarget(i));
         std::lock_guard lock(s.lock);
-        if (s.preload.empty()) continue;
-        if (!Open(s) || s.file == INVALID_HANDLE_VALUE) return false;
+        if (!s.opened) {
+            if (s.preload.empty()) continue;
+            if (!Open(s)) return false;
+        }
+        if (s.file == INVALID_HANDLE_VALUE || !FlushFileBuffers(s.file)) return false;
         // Read back the local records. Runtime rendering can use in-memory entries even if a write failed.
         Shaders disk;
         disk.target = s.target;

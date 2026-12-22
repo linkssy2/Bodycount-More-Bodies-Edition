@@ -15,7 +15,7 @@ namespace MoreBodies
     {
         string disc, update, cancelFile;
         bool closePending;
-        const string Help = "Verify the installed game or choose sources to check and prepare missing files.";
+        const string Help = "Place the ISO and Title Update 1 in assets for automatic verification, or choose them here.";
         sealed class Owner : System.Windows.Forms.IWin32Window
         {
             public IntPtr Handle { get; set; }
@@ -37,9 +37,18 @@ namespace MoreBodies
                 }
             });
             Click("Update", () => Pick(false));
-            Click("Reset", () => { disc = update = null; Sources(); Refresh(); });
+            Click("Reset", () => {
+                disc = update = null;
+                Sources();
+                Refresh();
+            });
             Click("Prepare", () => StartSetup("prepare"));
-            Click("Verify", () => StartSetup("verify"));
+            Click("Verify", () => {
+#if LAUNCHER_PORTABLE
+                if (FreshInstall) { RecheckSources(); return; }
+#endif
+                StartSetup("verify");
+            });
             Click("Cancel", () => CancelSetup(false));
             Sources();
 #if LAUNCHER_PORTABLE
@@ -73,11 +82,19 @@ namespace MoreBodies
 
         void Sources()
         {
+            Label("Disc").ClearValue(TextBlock.ForegroundProperty);
+            Label("Package").ClearValue(TextBlock.ForegroundProperty);
             Label("Disc").Text = disc ?? "Auto  /  Installed disc or local ISO";
             Label("Package").Text = update ?? "Auto  /  Installed update or local ZIP";
             Label("Disc").ToolTip = disc;
             Label("Package").ToolTip = update;
+#if LAUNCHER_PORTABLE
+            bool reuse = disc == null && update == null && Runtime.HasMedia;
+            Progress(0, reuse ? "Setup will reuse your installed disc and Title Update 1." : Help, false);
+            if (page == "GameFiles" && !busy) RecheckSources();
+#else
             Progress(0, Help, false);
+#endif
         }
 
         void FileStatus()
@@ -85,9 +102,12 @@ namespace MoreBodies
             Label("InstallStatus").Text = running ? "Close Bodycount before checking or preparing files." :
                 issue ?? "Bodycount and Title Update 1 installed";
 #if LAUNCHER_PORTABLE
-            Label("ShaderStatus").Text = "Bodycount builds its shader cache on this PC as you play.";
+            if (busy && FreshInstall) Label("InstallStatus").Text = "Installing Bodycount…";
+            Label("ShaderStatus").Text = "Setup builds shaders and Direct3D 12 pipelines on this PC.";
+            Button("Prepare").Content = FreshInstall ? "Install" : "Prepare game";
+            Button("Verify").Content = FreshInstall ? "Refresh files" : "Verify files";
 #else
-            string cache = Path.Combine(Runtime.Root, @"assets\pc\d3d12");
+            string cache = Path.Combine(Runtime.ContentDir, @"pc\d3d12");
             bool seeded = File.Exists(Path.Combine(cache, "shaders.bin")) && File.Exists(Path.Combine(cache, "pipelines.bin"));
             Label("ShaderStatus").Text = seeded ? "Direct3D 12   /   Shader and pipeline starter caches found" :
                 "Direct3D 12   /   The game will compile missing shaders locally.";
@@ -97,6 +117,9 @@ namespace MoreBodies
             Button("Back").IsEnabled = !busy;
             Button("Cancel").Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
             Button("Verify").Visibility = Button("Prepare").Visibility = busy ? Visibility.Collapsed : Visibility.Visible;
+#if LAUNCHER_PORTABLE
+            if (Runtime.NeedsMigration) Button("Verify").IsEnabled = false;
+#endif
         }
 
         void Progress(int percent, string text, bool failed)
@@ -119,8 +142,134 @@ namespace MoreBodies
 #if LAUNCHER_PORTABLE
         string updateTag;
         bool installing;
+        string sourceStamp, assetDisc, assetUpdate, discStatus, updateStatus;
+        bool checkingSources;
 
-        async Task<string> UpdateHelper(string script, string arguments)
+        bool FreshInstall {
+            get { return issue != null && Runtime.NeedsSources; }
+        }
+
+        bool VerifiedPair {
+            get { return !checkingSources && sourceStamp != null && assetDisc != null && assetUpdate != null; }
+        }
+
+        void RecheckSources()
+        {
+            sourceStamp = null;
+            CheckSources();
+        }
+
+        string AssetStamp()
+        {
+            var root = new DirectoryInfo(Runtime.AssetsDir);
+            var stamp = new StringBuilder();
+            if (root.Exists)
+                foreach (var item in root.EnumerateFileSystemInfos())
+                    AppendStamp(stamp, item);
+            foreach (var path in new[] { disc, update })
+            {
+                if (path == null) continue;
+                if (Directory.Exists(path)) AppendStamp(stamp, new DirectoryInfo(path));
+                else AppendStamp(stamp, new FileInfo(path));
+            }
+            return stamp.ToString();
+        }
+
+        static void AppendStamp(StringBuilder stamp, FileSystemInfo item)
+        {
+            stamp.Append('|').Append(item.FullName).Append('|').Append(item.LastWriteTimeUtc.Ticks);
+            var file = item as FileInfo;
+            if (file != null && file.Exists) stamp.Append('|').Append(file.Length);
+        }
+
+        async void CheckSources()
+        {
+            if (closed || page != "GameFiles" || checkingSources || busy || running || !FreshInstall) return;
+            try
+            {
+                string stamp = AssetStamp();
+                if (stamp == sourceStamp) return;
+                sourceStamp = stamp;
+                checkingSources = true;
+                assetDisc = assetUpdate = null;
+                discStatus = updateStatus = "Checking…";
+                Progress(0, "Checking the game disc and Title Update 1…", false);
+                Status();
+                string args = "detect";
+                if (disc != null) args += " --game " + Quote(disc);
+                if (update != null) args += " --update " + Quote(update);
+                string result = await RunHelper("setup_backend.py", args);
+                if (closed || busy || !FreshInstall) return;
+                if (stamp != AssetStamp() || stamp != sourceStamp) { sourceStamp = null; return; }
+                string[] rows = result.Split('\n');
+                if (rows.Length != 2) throw new InvalidDataException();
+                string[] game = rows[0].Split('\t'), patch = rows[1].Split('\t');
+                if (game.Length != 3 || patch.Length != 3 || game[0] != "game" || patch[0] != "update")
+                    throw new InvalidDataException();
+                assetDisc = game[1].Length == 0 ? null : game[1];
+                assetUpdate = patch[1].Length == 0 ? null : patch[1];
+                discStatus = game[2];
+                updateStatus = patch[2];
+            }
+            catch (Exception)
+            {
+                assetDisc = assetUpdate = null;
+                discStatus = updateStatus = "Cannot read files. Check the paths and try again.";
+            }
+            finally
+            {
+                bool refresh = checkingSources || sourceStamp == null;
+                checkingSources = false;
+                if (refresh && !closed && !busy && page == "GameFiles" && FreshInstall) {
+                    Status();
+                    if (sourceStamp != null)
+                    {
+                        Progress(VerifiedPair ? 100 : 0, VerifiedPair ? "Files verified. Choose Install to begin setup." :
+                            (assetDisc == null ? discStatus : updateStatus), !VerifiedPair);
+                        if (VerifiedPair && Window.IsActive && (Button("Back").IsFocused || !Window.IsKeyboardFocusWithin))
+                            Button("Prepare").Focus();
+                    }
+                }
+            }
+        }
+
+        void DetectionStatus()
+        {
+            if (busy || running || page != "GameFiles" || !FreshInstall) return;
+            Button("Prepare").Visibility = VerifiedPair ? Visibility.Visible : Visibility.Collapsed;
+            Button("Prepare").IsEnabled = VerifiedPair;
+            Button("Verify").IsEnabled = !checkingSources;
+            if (discStatus == null) return;
+            ShowSource("Disc", assetDisc, discStatus);
+            ShowSource("Package", assetUpdate, updateStatus);
+            if (checkingSources)
+            {
+                Label("State").Text = "Checking files";
+                Label("StateInfo").Text = "Verifying disc and TU1…";
+                Label("InstallStatus").Text = "Verifying the game disc and Title Update 1…";
+            }
+            else if (VerifiedPair)
+            {
+                Label("State").Text = "Ready to install";
+                Label("StateInfo").Text = "Disc and TU1 verified";
+                Label("InstallStatus").Text = "Ready to install";
+                Find<System.Windows.Shapes.Ellipse>("Light").Fill = Brushes.Turquoise;
+            }
+            else
+            {
+                Label("InstallStatus").Text = "Check the game disc and Title Update 1";
+                Label("StateInfo").Text = assetDisc == null ? discStatus : updateStatus;
+            }
+        }
+
+        void ShowSource(string id, string path, string message)
+        {
+            Label(id).Text = path == null ? message : "Verified  /  " + Path.GetFileName(path);
+            Label(id).ToolTip = path ?? message;
+            Label(id).Foreground = path != null ? Brushes.Turquoise : checkingSources ? (Brush)Window.Resources["Soft"] : Brushes.Orange;
+        }
+
+        async Task<string> RunHelper(string script, string arguments)
         {
             using (var process = Process.Start(Runtime.PythonCommand(script, arguments)))
             {
@@ -130,9 +279,13 @@ namespace MoreBodies
                 {
                     var parts = line.Split(new[] { ' ' }, 3);
                     int percent;
-                    if (installing && parts.Length == 3 && parts[0] == "PROGRESS" &&
+                    if (parts.Length == 3 && parts[0] == "PROGRESS" &&
                         Int32.TryParse(parts[1], out percent) && percent >= 0 && percent <= 100)
-                        Label("ReleaseInfo").Text = percent + "%   /   " + parts[2];
+                    {
+                        if (installing) Label("ReleaseInfo").Text = percent + "%   /   " + parts[2];
+                        else if (page == "GameFiles" && checkingSources)
+                            Progress(percent, parts[2] + "   /   " + percent + "%", false);
+                    }
                     else if (line.Length > 0) result = result == null ? line : result + "\n" + line;
                 }
                 string error = (await errors).Trim();
@@ -159,7 +312,7 @@ namespace MoreBodies
                 if (updateTag == null)
                 {
                     info.Text = "Checking for updates…";
-                    string result = await UpdateHelper("check_updates.py", "");
+                    string result = await RunHelper("check_updates.py", "");
                     if (closed) return;
                     if (!result.StartsWith("update|", StringComparison.Ordinal))
                     {
@@ -184,7 +337,7 @@ namespace MoreBodies
                 info.Text = "Checking installed files…";
                 string reply;
                 using (var current = Process.GetCurrentProcess())
-                    reply = await UpdateHelper("install_update.py", "--install " + version + " --wait-pid " + current.Id);
+                    reply = await RunHelper("install_update.py", "--install " + version + " --wait-pid " + current.Id);
                 if (reply != "restart") throw new InvalidDataException("The updater did not confirm the restart. Check again.");
                 restart = true;
             }
@@ -248,14 +401,31 @@ namespace MoreBodies
         {
             if (busy || running) return;
             var output = new StringBuilder();
+            bool installed = false;
             try
             {
                 if (Runtime.IsRunning()) { Refresh(); return; }
+#if LAUNCHER_PORTABLE
+                if (FreshInstall && action == "prepare" && (!VerifiedPair || AssetStamp() != sourceStamp))
+                {
+                    RecheckSources();
+                    return;
+                }
+#endif
                 Directory.CreateDirectory(Cache);
                 cancelFile = Path.Combine(Cache, Guid.NewGuid().ToString("N") + ".cancel");
                 string args = action + " --cancel-file " + Quote(cancelFile);
-                if (disc != null) args += " --game " + Quote(disc);
-                if (update != null) args += " --update " + Quote(update);
+                string gamePath = disc, updatePath = update;
+#if LAUNCHER_PORTABLE
+                if (action == "prepare" && FreshInstall) {
+                    gamePath = gamePath ?? assetDisc;
+                    updatePath = updatePath ?? assetUpdate;
+                }
+                if (action == "prepare" && Runtime.NeedsMigration)
+                    ReleaseLegacyTitle();
+#endif
+                if (gamePath != null) args += " --game " + Quote(gamePath);
+                if (updatePath != null) args += " --update " + Quote(updatePath);
                 using (var process = Process.Start(Runtime.PythonCommand("setup_backend.py", args)))
                 {
                     busy = true;
@@ -282,11 +452,13 @@ namespace MoreBodies
                     int code = process.ExitCode;
                     if (code == 0)
                     {
+                        installed = action == "prepare";
                         verificationIssue = null;
                         disc = update = null;
                         Sources();
 #if LAUNCHER_PORTABLE
-                        if (Runtime.NeedsPrepare) Progress(100, "Files checked. Select Prepare game to finish updating.", false);
+                        if (Runtime.NeedsPrepare || Runtime.Readiness() != null)
+                            Progress(100, "Files checked. Select Prepare game to finish installation.", false);
                         else
 #endif
                         Progress(100, "Verification complete. Bodycount is ready to play.", false);
@@ -314,6 +486,7 @@ namespace MoreBodies
                 cancelFile = null;
                 Guard(Refresh);
                 if (closePending) Window.Close();
+                else if (installed && issue == null) { returnTo = "Play"; ShowPage("Home"); }
                 else Button("Back").Focus();
             }
         }

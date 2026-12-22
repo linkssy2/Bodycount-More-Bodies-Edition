@@ -143,6 +143,11 @@ void HostUiNewFrame() {
 }
 
 int main(int argc,char** argv) {
+    if(argc==2 && !std::strcmp(argv[1],"--prepare-shaders")) {
+        // Setup runs before a window, display or Vulkan driver is needed.
+        logx::Init(app::ExeDir()/"logs","shader-preparation");
+        return app::kGame.prepare_shaders(app::ExeDir()/"assets");
+    }
     if(argc==2 && !std::strcmp(argv[1],"--check")) {
         app::GameFiles game;
         if(!app::FindGame(game) || !app::PrepareGameCode(game)) return 1;
@@ -156,7 +161,7 @@ int main(int argc,char** argv) {
                 argv[i+1][0]>='0'&&argv[i+1][0]<='8'&&!argv[i+1][1]) {
             app::instance=argv[++i][0]-'0';
         } else {
-            std::fputs("Expected Bodycount [--instance 0-8] or Bodycount --check.\n",stderr);
+            std::fputs("Expected Bodycount [--instance 0-8 | --check | --prepare-shaders].\n",stderr);
             return 2;
         }
     }

@@ -30,7 +30,7 @@ def check_elf(path, *, shared=False):
         raise ValueError(f"Expected a Linux x86-64 {'shared object' if shared else 'executable'} at {path}")
 
 
-def ensure_guest(root, previous, prepare, progress):
+def ensure_guest(root, assets, previous, prepare, progress):
     kit = local(root / "compiler")
     host = local(root / "Bodycount")
     module = local(root / "Bodycount.so")
@@ -40,7 +40,7 @@ def ensure_guest(root, previous, prepare, progress):
         if not path.is_file() or not os.access(path, os.X_OK):
             raise ValueError(f"Restore {path} and ensure it has execute permission.")
     check_elf(host)
-    image = local(root / "assets/update/default.xex")
+    image = local(assets / "update/default.xex")
     if hashlib.sha1(image.read_bytes()).hexdigest() != TU1:
         raise ValueError("Expected the verified Bodycount Title Update 1 image.")
 

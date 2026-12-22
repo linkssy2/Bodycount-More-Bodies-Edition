@@ -27,8 +27,10 @@
 #include "common/fps.h"
 #include "common/mouse.h"
 #include "common/menu_mouse.h"
+#include "common/pad_activity.h"
 
 extern const char kImageSha1[];
+namespace bodycount { int PrepareShaders(const std::filesystem::path& assets); }
 
 namespace {
 namespace fs = std::filesystem;
@@ -86,6 +88,7 @@ bool Message(void* hwnd, uint32_t msg, uintptr_t key, intptr_t lp, intptr_t* res
     } else if (key < held.size()) {
         // A repeated key after binding capture or focus loss is not a new press.
         if (press && !(lp & (1LL << 30))) {
+            bodycount::menu::CancelPointer();
             bodycount::prompts::SetKeyboardMouse(true);
             if (key == VK_ESCAPE && !held[key])
                 escape_pauses = bodycount::look::Active() && !bodycount::menu::PointerVisible();
@@ -105,17 +108,8 @@ bool Message(void* hwnd, uint32_t msg, uintptr_t key, intptr_t lp, intptr_t* res
 void Poll(int port, input::Pad& pad) {
     bodycount::live::Pad(port, pad);
     std::lock_guard lock(keys_lock);
-    // A fresh button press counts even when the player is already holding a stick.
-    static std::array<uint32_t, app::kPorts> previous{};
-    if (unsigned(port) < previous.size()) {
-        const uint32_t active = pad.buttons | ((pad.left_trigger > 30) << 16) |
-            ((pad.right_trigger > 30) << 17) | ((std::abs(pad.lx) > 9000) << 18) |
-            ((std::abs(pad.ly) > 9000) << 19) | ((std::abs(pad.rx) > 9000) << 20) |
-            ((std::abs(pad.ry) > 9000) << 21);
-        if (active & ~previous[port]) bodycount::prompts::SetKeyboardMouse(false);
-        previous[port] = active;
-    }
-    if (port != input::KeyboardPort()) return;
+    if (port != input::KeyboardPort() || unsigned(port) >= app::kPorts) return;
+    static bodycount::PadActivity controller;
     if (bodycount::live::IsOpen()) {
         keyboard_actions = 0;
         held.fill(false);
@@ -123,11 +117,24 @@ void Poll(int port, input::Pad& pad) {
         bodycount::menu::Reset();
         return;
     }
+    // The guest port stays connected for the keyboard even with no physical pad.
+    const bool connected = input::PadConnected(app::Get().players[port].pad);
+    if (controller.Sample(pad, connected) && (!bodycount::menu::ChoosingKey() || (pad.buttons & input::kB))) {
+        bodycount::menu::CancelPointer();
+        if (bodycount::prompts::KeyboardMouse()) {
+            // Drop tap extensions, while still allowing mixed held inputs.
+            until.fill(0);
+            bodycount::mouse::ClearTaps();
+            bodycount::prompts::SetKeyboardMouse(false);
+        }
+    } else if (!connected && !bodycount::prompts::KeyboardMouse()) {
+        bodycount::prompts::SetKeyboardMouse(true);
+    }
     const bool menu = bodycount::menu::Poll(pad);
     if (menu) bodycount::look::MenuAspect();
     const bool playing = !menu && bodycount::look::Active();
     if (!playing) keyboard_actions = 0;
-    bodycount::mouse::Tick(bodycount::menu::PointerVisible(), playing);
+    bodycount::mouse::Tick(bodycount::menu::PointerVisible() && bodycount::prompts::KeyboardMouse(), playing);
     bodycount::prompts::SetGameplay(playing);
     if (menu && bodycount::menu::ChoosingKey()) {
         held.fill(false);
@@ -135,6 +142,8 @@ void Poll(int port, input::Pad& pad) {
         pad = {.connected = pad.connected};
         return;
     }
+    // Held gameplay keys must not navigate a controller-opened pause menu.
+    if (!playing && !bodycount::prompts::KeyboardMouse()) return;
 
     using namespace input;
     using namespace bodycount::bindings;
@@ -193,7 +202,16 @@ void SetShaderCaches(const fs::path& assets) {
 }
 #endif
 
-bool FindBodycount(const fs::path& assets, app::GameFiles& game) {
+fs::path InstalledAssets(const fs::path& assets) {
+#ifdef BODYCOUNT_SHIPPING
+    // Portable setup leaves the user's source media in the outer folder.
+    if (!assets.empty()) return assets / "installed";
+#endif
+    return assets;
+}
+
+bool FindBodycount(const fs::path& folder, app::GameFiles& game) {
+    const auto assets = InstalledAssets(folder);
     bodycount::prompts::Install();
     bodycount::prompts::SetKeyboardMouse(input::KeyboardPort() >= 0);
     const auto update = assets / "update";
@@ -369,16 +387,9 @@ const app::GameInfo app::kGame = {
     .filter = bodycount::live::Message,
     .languages = {app::kEnglish, app::kFrench, app::kGerman, app::kSpanish, app::kItalian},
     .find_game = FindBodycount,
-#ifdef _WIN32
-    .prepare_shaders = [](const fs::path& assets) {
-#ifndef BODYCOUNT_SHIPPING
-        SetShaderCaches(assets);
-#endif
-        if (!gpu::PrepareShaderCaches()) return 1;
-        // D3D11 and Vulkan players can install even when this GPU cannot cache D3D12 pipelines.
-        return gpu::PrepareD3D12Pipelines() ? 0 : 2;
+    .prepare_shaders = [](const fs::path& folder) {
+        return bodycount::PrepareShaders(InstalledAssets(folder));
     },
-#endif
     // TU1 uses a 1040-pixel pitch for its 1024-wide scene. The shadow
     // map shares this pitch but uses depth tile zero.
     .multisample = [](uint32_t pitch, uint32_t base, bool depth) {

@@ -1,8 +1,10 @@
 #pragma once
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -19,7 +21,14 @@ void SetD3D12Preload(const std::filesystem::path& dir, uint64_t shaders_hash, ui
 std::vector<uint8_t> PreloadD3D12();
 // Setup only, before the game window or guest runtime exists.
 bool PrepareShaderCaches();
-bool PrepareD3D12Pipelines();
+bool PrepareD3D12PassShaders();
+bool PrepareD3D11PassShaders();
+bool PrepareVulkanPassShaders();
+struct PipelineInput {
+    std::span<const uint8_t> vs, ps;
+    std::array<uint32_t, 20> state; // PipelineKey after its two shader hashes
+};
+bool PrepareD3D12Pipelines(std::span<const PipelineInput> inputs = {});
 
 bool CompileHlsl(const std::string& hlsl, const wchar_t* profile, std::vector<uint8_t>& code,
                  ShaderTarget target = ShaderTarget::Dxil);

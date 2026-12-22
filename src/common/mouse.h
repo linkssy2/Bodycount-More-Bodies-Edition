@@ -10,6 +10,7 @@ void Tick(bool show_pointer, bool playing);
 void GuideVisibility(bool open);
 using Buttons = std::bitset<bindings::WheelDown + 1>;
 Buttons ReadButtons();
+void ClearTaps();
 void SetSensitivity(uint32_t percent);
 void SetInvert(bool invert);
 }  // namespace bodycount::mouse

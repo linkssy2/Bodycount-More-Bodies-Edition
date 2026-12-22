@@ -26,10 +26,10 @@ PAYLOAD = "support/payload/"
 IDENTITY = PAYLOAD + "release.json"
 SUMS = "support/SHA256SUMS"
 PREPARE = "support/.prepare-required"
-READY = "assets/.bodycount-ready-v1.json"
+READY = "assets/installed/.bodycount-ready-v1.json"
 LAUNCHER = "Bodycount Launcher.exe"
 HOST = "game/Bodycount.exe"
-REQUIRED = {LAUNCHER, HOST, "Bodycount Setup.exe", "recomplauncher.json", "assets/SETUP.txt", IDENTITY,
+REQUIRED = {LAUNCHER, HOST, "bodycount.exe", "recomplauncher.json", "assets/SETUP.txt", IDENTITY,
             *(PAYLOAD + name for name in ("python/python.exe", "python/python312._pth", "setup_backend.py",
                                           "check_updates.py", "install_update.py", "portable_build.py", "files.sha256"))}
 SEEDS = {"assets/pc/" + name for name in ("d3d12/shaders.bin", "d3d12/pipelines.bin",

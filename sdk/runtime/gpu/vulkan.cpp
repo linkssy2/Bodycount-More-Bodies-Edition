@@ -2508,14 +2508,19 @@ VkPipeline VulkanBackend::MakePipeline(const PipelineKey& k) {
     return out;
 }
 
+constexpr const char* kEntries[] = {"resolve", "resolve", "resolve", "blit"};
+
+std::string PassSource(Pass p, ShaderStage stage) {
+    std::string defs = std::string("#define MS ") + (p == Pass::ResolveMs ? "1" : "0") + "\n#define FILTER " +
+                       (p == Pass::ResolveFilter ? "1" : "0") + "\n";
+    return defs + "#define " + (stage == ShaderStage::Vertex ? "vs" : kEntries[size_t(p)]) + " main\n" + kPassHlsl;
+}
+
 // kPassHlsl's vertex shader and the pass's pixel shader into format, made once; null when they can't be
 VkPipeline VulkanBackend::EnsurePass(Pass p, VkFormat format, uint32_t samples) {
     uint64_t key = uint64_t(p) | uint64_t(format) << 8 | uint64_t(samples) << 40;
     auto [it, added] = pass_pipelines_.try_emplace(key, VK_NULL_HANDLE);
     if (!added) return it->second;
-    static const char* const kEntries[] = {"resolve", "resolve", "resolve", "blit"};
-    std::string defs = std::string("#define MS ") + (p == Pass::ResolveMs ? "1" : "0") + "\n#define FILTER " +
-                       (p == Pass::ResolveFilter ? "1" : "0") + "\n";
     auto module = [&](const std::string& src, const wchar_t* profile) {
         uint64_t hash = Hash64(src.data(), src.size(), uint64_t(profile[0]));
         VkShaderModule& m = pass_modules_[hash];
@@ -2523,8 +2528,8 @@ VkPipeline VulkanBackend::EnsurePass(Pass p, VkFormat format, uint32_t samples) 
         if (!m && CompileHlsl(src, profile, code, ShaderTarget::Spirv)) m = Module(code);
         return m;
     };
-    VkShaderModule vs = module(defs + "#define vs main\n" + kPassHlsl, L"vs_6_0");
-    VkShaderModule ps = module(defs + "#define " + kEntries[size_t(p)] + " main\n" + kPassHlsl, L"ps_6_0");
+    VkShaderModule vs = module(PassSource(p, ShaderStage::Vertex), L"vs_6_0");
+    VkShaderModule ps = module(PassSource(p, ShaderStage::Pixel), L"ps_6_0");
     if (!vs || !ps) return VK_NULL_HANDLE;
     VkPipelineShaderStageCreateInfo stages[2] = {
         {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, nullptr, 0, VK_SHADER_STAGE_VERTEX_BIT, vs, "main"},
@@ -4102,5 +4107,14 @@ bool VulkanBackend::QueryResult(uint32_t q, uint32_t& samples) {
 }  // namespace
 
 std::unique_ptr<Backend> CreateVulkanBackend() { return std::make_unique<VulkanBackend>(); }
+
+bool PrepareVulkanPassShaders() {
+    std::vector<uint8_t> code;
+    for (uint32_t i = 0; i < uint32_t(Pass::Count); ++i) {
+        if (!CompileHlsl(PassSource(Pass(i), ShaderStage::Vertex), L"vs_6_0", code, ShaderTarget::Spirv)) return false;
+        if (!CompileHlsl(PassSource(Pass(i), ShaderStage::Pixel), L"ps_6_0", code, ShaderTarget::Spirv)) return false;
+    }
+    return true;
+}
 
 }  // namespace gpu

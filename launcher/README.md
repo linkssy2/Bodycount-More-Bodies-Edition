@@ -6,9 +6,11 @@ Open **Bodycount Launcher.exe** in the project root. Keep it with the project's 
 
 Use the mouse, Tab and the arrow keys, or an XInput controller's D-pad or left stick. Enter or A selects. Escape, Backspace, right-click or B goes back.
 
+Controller input hides the pointer, including on the pause screen. Move or click the mouse to bring it back. In the game's Video, Audio and Keyboard & Mouse menus, use the left stick or D-pad to select rows and adjust values. LB and RB switch columns.
+
 ## Game files
 
-The launcher checks the Windows runtime and key assets, including both XEX hashes, before Play. If files are missing, choose **Install** or **Game files**.
+The launcher checks the Windows runtime and key assets, including both XEX hashes, before Play. On a fresh portable install, put the ISO and Title Update 1 in `assets/`. Choose **Install** to verify both files. When **Ready to install** appears, choose **Install** again to begin setup. Use **Game files** to select sources elsewhere or resolve duplicate matches.
 
 - **Verify files** checks the 478 runtime disc files, Title Update 1, PC assets, and Windows binaries. Selecting a source also checks it. A full check reads about 5.9 GB from the installed disc.
 - **Prepare game** reuses installed files. Missing inputs default to the original ISO and TU1 ZIP in the project root. Use **Choose ISO** or **Choose folder** for another copy of the disc. Select the folder containing `default.xex`. **Choose update** accepts a ZIP or raw TU1 package for media ID `41DAC51E`.
@@ -34,7 +36,7 @@ The first configured package must be installed manually. A local package with no
 
 ## RecompLauncher
 
-Keep `recomplauncher.json` and `Bodycount Setup.exe` at the top of the Windows installation. The manifest uses the same files and local profile as the standalone launcher. Choose your disc ISO or extracted folder and the matching TU1 ZIP or raw update. Preparation prints progress, preserves valid files and marks the installation ready after verification. Repeated setup can use the installed data.
+Keep `recomplauncher.json` and `bodycount.exe` at the top of the Windows installation. Double-clicking `bodycount.exe` opens **Bodycount Launcher.exe**. RecompLauncher uses the same executable with `prepare` and `launch` for setup and play without a second window. Choose your disc ISO or extracted folder and the matching TU1 ZIP or raw update. Preparation prints progress, preserves valid files and marks the installation ready after verification. Repeated setup can use the installed data.
 
 **Play** starts the game directly, honors Skip intro, waits for the game and returns its exit code. RecompLauncher manages updates in this mode. The settings exposed are frame limit, V-Sync and scene MSAA. Backup paths cover the default local campaign folder, profile, achievements and game settings. The Guide account directory is excluded.
 
@@ -70,6 +72,8 @@ Prepare the local TU1 image and [build the title player](../docs/TITLE-FFMPEG.md
 python -B tools/package_windows.py
 ```
 
-The output is `out/release/Bodycount-More-Bodies-Edition-Windows.zip` and its SHA-256 checksum. The ZIP includes the launcher animation, standalone setup tools, and runtime. Graphics caches are built locally. The player supplies the disc and Title Update 1. Setup builds `game/Bodycount.dll` locally. Keep installed copies, profiles and settings out of release archives.
+The output is `out/release/Bodycount-More-Bodies-Edition-Windows.zip` and its SHA-256 checksum. The ZIP includes the launcher animation, standalone setup tools, and runtime. Graphics caches are built locally. The player supplies the disc and Title Update 1. Portable setup stores generated content in `assets/installed` and builds `game/Bodycount.dll` locally. The development tree keeps its existing paths. Keep installed copies, profiles and settings out of release archives.
+
+To check the two-step installer, build with `.\tools\build_launcher.ps1 -Portable -Testing`. Extract the ZIP into a private folder and put a supported ISO and TU1 in `assets`. From the extracted folder, run the project's `out\launcher\PortableLauncherTests.exe --live --install-check`. It captures the verification and confirmation screens on an isolated desktop and exits before installation.
 
 Close the game before running tests. The default tests render the three pages. The optional verification check also tests cancellation. The live test requires Windows animations enabled and uses an isolated Windows desktop for focus, keyboard and animation. These commands do not start a campaign or write saves.

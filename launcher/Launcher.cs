@@ -29,7 +29,7 @@ namespace MoreBodies
         static readonly string Cache = Runtime.CacheDir;
         static readonly string Prefs = Path.Combine(Cache, "preferences.ini");
         readonly DispatcherTimer watch = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(950) };
-        readonly DispatcherTimer input = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(32) };
+        readonly DispatcherTimer input = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
         readonly ScaleTransform burst;
         readonly TranslateTransform sweep;
         readonly Button[] choices;
@@ -39,7 +39,8 @@ namespace MoreBodies
         bool running, restore, moving, busy, closed;
         string issue, verificationIssue, page = "Home", log;
         string returnTo = "Play";
-        long lastKeyboard;
+        Point lastPointer;
+        bool keyboard;
         static readonly string[] shortcuts = { "ViewLog", "Saves", "Open" };
 
         [STAThread]
@@ -96,7 +97,6 @@ namespace MoreBodies
             foreach (var button in choices)
             {
                 var target = button;
-                button.MouseEnter += delegate { if (Window.IsActive && target.IsEnabled) target.Focus(); };
                 button.GotKeyboardFocus += delegate { Select(target); };
             }
             Click("Min", () => Window.WindowState = WindowState.Minimized);
@@ -120,19 +120,31 @@ namespace MoreBodies
                 Toggle(name).Click += delegate { Motion(); Guard(SavePreferences); };
             Window.PreviewKeyDown += delegate(object sender, KeyEventArgs e) {
                 if (Keyboard.Modifiers != ModifierKeys.None) return;
-                lastKeyboard = Stopwatch.GetTimestamp();
-                if (e.Key == Key.Return && e.IsRepeat) e.Handled = true;
-                else e.Handled = Navigate(e.Key);
+                if (e.IsRepeat && (!keyboard || e.Key == Key.Return)) { e.Handled = true; return; }
+                keyboard = true;
+                lastPointer = Mouse.GetPosition(Window);
+                PadCursor(false);
+                e.Handled = Navigate(e.Key);
             };
-            Window.MouseRightButtonUp += delegate { Navigate(Key.Escape); };
+            Window.PreviewMouseMove += delegate(object sender, MouseEventArgs e) {
+                Pointer(e.GetPosition(Window), false);
+            };
+            Window.PreviewMouseDown += delegate { Pointer(Mouse.GetPosition(Window), true); };
+            Window.PreviewMouseWheel += delegate { Pointer(Mouse.GetPosition(Window), true); };
+            Window.MouseRightButtonUp += delegate { if (!Window.ForceCursor) Navigate(Key.Escape); };
             input.Tick += delegate {
-                Key key = Controller.Poll(Window.IsActive && Window.WindowState != WindowState.Minimized);
-                if (key != Key.None && Stopwatch.GetTimestamp() - lastKeyboard > Stopwatch.Frequency / 6)
-                    Navigate(key);
+                Key key = Controller.Poll(Window.IsActive && Window.IsEnabled && Window.WindowState != WindowState.Minimized);
+                Gamepad(key, Controller.Connected);
             };
-            watch.Tick += delegate { Guard(CheckGame); LoadTitle(); };
-            Window.Activated += delegate { Guard(Refresh); Motion(); };
-            Window.Deactivated += delegate { Motion(); };
+            watch.Tick += delegate {
+                Guard(CheckGame);
+#if LAUNCHER_PORTABLE
+                CheckSources();
+#endif
+                LoadTitle();
+            };
+            Window.Activated += delegate { lastPointer = Mouse.GetPosition(Window); Guard(Refresh); Motion(); };
+            Window.Deactivated += delegate { Controller.Poll(false); PadCursor(false); keyboard = false; Motion(); };
             Window.StateChanged += delegate { Motion(); };
             Window.ContentRendered += delegate { if (page == "Home") selected.Focus(); };
             Window.Loaded += delegate {
@@ -154,6 +166,38 @@ namespace MoreBodies
             };
             Refresh();
             Select(running ? Button("Files") : Button("Play"));
+        }
+
+        void PadCursor(bool hide)
+        {
+            if (Window.ForceCursor == hide) return;
+            // Scope cursor suppression to this window, including controls with hand cursors.
+            Window.Cursor = hide ? Cursors.None : null;
+            Window.ForceCursor = hide;
+            Mouse.UpdateCursor();
+        }
+
+        internal void Pointer(Point position, bool pressed)
+        {
+            // Layout and page switches can put a button under a stationary mouse.
+            if (!Window.IsActive || (!pressed && position == lastPointer)) return;
+            lastPointer = position;
+            keyboard = false;
+            PadCursor(false);
+            if (page != "Home" || Window.IsMouseCaptureWithin) return;
+            foreach (var target in choices)
+                if (target.IsEnabled && target.IsMouseOver && !target.IsFocused) target.Focus();
+        }
+
+        internal void Gamepad(Key key, bool connected)
+        {
+            if (!connected) { PadCursor(false); return; }
+            if (key == Key.None) return;
+            keyboard = false;
+            lastPointer = Mouse.GetPosition(Window);
+            if (Window.IsMouseCaptureWithin) Mouse.Capture(null);
+            PadCursor(true);
+            Navigate(key);
         }
 
         void SystemChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e)
@@ -301,10 +345,22 @@ namespace MoreBodies
             foreach (var id in new[] { "GameFiles", "Preferences" })
                 Find<FrameworkElement>(id).Visibility = id == page ? Visibility.Visible : Visibility.Collapsed;
             Label("Heading").Text = page == "GameFiles" ? "GAME FILES" : "LAUNCHER SETTINGS";
-            if (page == "GameFiles") Refresh();
+            if (page == "GameFiles")
+            {
+                Refresh();
+#if LAUNCHER_PORTABLE
+                if (FreshInstall)
+                {
+                    Label("Heading").Text = "INSTALL GAME";
+                    RecheckSources();
+                }
+#endif
+            }
             Motion();
             var target = Find<Control>(home ? returnTo : page == "GameFiles" ? "Verify" : "Reduce");
             if (home && !target.IsEnabled) target = Button("Files");
+            if (page == "GameFiles" && !target.IsEnabled && Button("Prepare").IsEnabled) target = Button("Prepare");
+            if (!target.IsEnabled || !target.IsVisible) target = Button("Back");
             target.Focus();
         }
 
@@ -322,7 +378,7 @@ namespace MoreBodies
             if (key == Key.Return)
             {
                 var toggle = current as CheckBox;
-                if (toggle != null)
+                if (toggle != null && toggle.IsEnabled && toggle.IsVisible)
                 {
                     toggle.IsChecked = toggle.IsChecked != true;
                     toggle.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
@@ -387,19 +443,28 @@ namespace MoreBodies
         void Status()
         {
             Button("Play").Content = running ? "PLAYING" : issue != null ? "INSTALL" : "PLAY";
+#if LAUNCHER_PORTABLE
+            if (!running && issue != null && !FreshInstall) Button("Play").Content = "PREPARE";
+#endif
             Button("Play").IsEnabled = !running && !busy;
             Label("State").Text = busy ? "Working" : running ? "Playing" : issue != null ? "Setup required" : "Ready to play";
             Label("StateInfo").Text = issue != null ? "Check game files" : "Title Update 1";
             Find<System.Windows.Shapes.Ellipse>("Light").Fill =
                 busy || issue != null ? Brushes.Orange : running ? Brushes.DeepSkyBlue : Brushes.Turquoise;
             FileStatus();
+#if LAUNCHER_PORTABLE
+            DetectionStatus();
+#endif
         }
 
         void Play()
         {
             CheckGame();
             if (issue != null) Refresh();
-            if (issue != null) { ShowPage("GameFiles"); return; }
+            if (issue != null) {
+                ShowPage("GameFiles");
+                return;
+            }
             if (busy || running) return;
             child = Runtime.Launch(Toggle("Skip").IsChecked == true);
             restore = Toggle("Minimize").IsChecked == true;

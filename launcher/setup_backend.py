@@ -5,10 +5,12 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import struct
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
 from zipfile import BadZipFile
+from zlib import error as ZlibError
 
 HERE = Path(__file__).resolve().parent
 PORTABLE = HERE.name == "payload" and HERE.parent.name == "support"
@@ -20,7 +22,8 @@ import extract_xdvdfs as dvd
 from title_files import TU1, digest
 from title_update import prepare as tu
 
-ASSETS = ROOT / "assets"
+SOURCES = ROOT / "assets"
+ASSETS = SOURCES / "installed" if PORTABLE else SOURCES
 READY = ".bodycount-ready-v1.json"
 PENDING = ROOT / "support/.prepare-required"
 OVERLAYS = ROOT / "support/.bodycount-overlays-v1.json"
@@ -77,37 +80,107 @@ def missing(folder, files):
     return [name for name in files if not local(folder / name).is_file()]
 
 
+def migrate_installed():
+    """Under the setup lock, move only recognized legacy data. A retry can resume each rename."""
+    if not PORTABLE or not local(SOURCES).is_dir():
+        return
+    layout = {"disc": ("default.xex",), "update": ("default.xexp", "default.xex"),
+              "pc": ("platform/config_platform.dat", "mission/x360_000.040")}
+    if not any((SOURCES / group).is_dir() for group in layout):
+        return
+    files = manifest()
+    moves = []
+    for group, probes in layout.items():
+        old = local(SOURCES / group)
+        if not old.is_dir():
+            continue
+        probe = next((name for name in probes if local(old / name).is_file()), None)
+        if probe is None:
+            continue
+        checked(old / probe, files[group][probe])
+        moves.append(group)
+    if not moves:
+        return
+    if local(SOURCES / READY).is_file():
+        moves.insert(0, READY)
+    for name in moves:
+        if local(ASSETS / name).exists():
+            raise ValueError(f"Found both copies of {name}. Preserve one outside assets before preparing.")
+    local(ASSETS).mkdir(exist_ok=True)
+    for name in moves:
+        (SOURCES / name).rename(ASSETS / name)
+
+
+def source_candidates(game):
+    if not local(SOURCES).is_dir():
+        return []
+    if game:
+        candidates = [SOURCES] if (SOURCES / "default.xex").is_file() else []
+        candidates += [p for p in SOURCES.iterdir()
+                       if (p.is_file() and p.suffix.lower() == ".iso")
+                       or (p.is_dir() and p.name.lower() not in ("installed", "update", "disc", "pc")
+                           and (p / "default.xex").is_file())]
+    else:
+        candidates = [p for p in SOURCES.iterdir()
+                      if p.is_file() and (p.suffix.lower() == ".zip" or p.stat().st_size == tu.PACKAGE_SIZE)]
+        if (SOURCES / tu.MEMBER).is_file():
+            candidates.append(SOURCES / tu.MEMBER)
+    return candidates
+
+
+def detect_source(game, candidates, progress=None):
+    label = "Disc" if game else "TU1"
+    if not candidates:
+        return None, "Add an ISO to assets" if game else "Add TU1 to assets"
+    files = manifest()["disc"] if game else None
+    match = None
+    for path in candidates:
+        try:
+            local(path)
+            if game:
+                disc(path, files, False, progress or (lambda *_: None), probe=True)
+            else:
+                tu.read_package(path)
+        except (OSError, ValueError, BadZipFile, RuntimeError, EOFError, struct.error, ZlibError):
+            continue
+        if match is not None:
+            return None, "Choose one of the matching discs" if game else "Choose one of the matching updates"
+        match = path
+    return match, label + (" verified" if match else " verification failed")
+
+
+def detect_sources(game_path=None, update_path=None, progress=None):
+    """Read-only launcher check. Installation rechecks the sources when copying them."""
+    game = detect_source(True, [game_path] if game_path else source_candidates(True), progress)
+    if progress:
+        progress(85, "Checking Title Update 1")
+    update = detect_source(False, [update_path] if update_path else source_candidates(False))
+    return {"game": game, "update": update}
+
+
 def default_source(game):
     original = ISO if game else tu.ARCHIVE
     if not PORTABLE:
         return original
-    expected = ASSETS / original.name
-    if expected.is_file() or not ASSETS.is_dir():
-        return expected
-    if game:
-        if (ASSETS / "default.xex").is_file():
-            return ASSETS
-        candidates = [p for p in ASSETS.iterdir()
-                      if (p.is_file() and p.suffix.lower() == ".iso")
-                      or (p.is_dir() and p.name.lower() not in ("update", "disc", "pc")
-                          and (p / "default.xex").is_file())]
-    else:
-        if (ASSETS / tu.MEMBER).is_file():
-            return ASSETS / tu.MEMBER
-        candidates = [p for p in ASSETS.iterdir() if p.is_file()
-                      and (p.suffix.lower() == ".zip" or p.stat().st_size == tu.PACKAGE_SIZE)]
-    # Let the launcher ask for the specific file when more than one is present.
-    return candidates[0] if len(candidates) == 1 else expected
+    candidates = source_candidates(game)
+    if len(candidates) <= 1:
+        return candidates[0] if candidates else SOURCES / original.name
+    source, message = detect_source(game, candidates)
+    if not source:
+        raise WrongInput("game" if game else "update", message)
+    return source
 
 
-def disc(source, files, prepare, progress):
+def disc(source, files, prepare, progress, *, probe=False):
     target = local(ASSETS / "disc")
-    needed = missing(target, files)
+    if PORTABLE and source == SOURCES / "disc" and not source.exists() and target.is_dir():
+        source = target
+    needed = [] if probe else missing(target, files)
     if prepare and needed:
         source = source or default_source(True)
     if source and not source.exists():
         raise WrongInput("game", "Choose the Bodycount ISO or extracted folder containing default.xex")
-    if source and source.resolve() == target:
+    if not probe and source and source.resolve() == target:
         source = None
     if needed and (not prepare or not source):
         raise ValueError(f"Missing disc/{needed[0]}. Choose a complete disc and prepare game files.")
@@ -127,7 +200,7 @@ def disc(source, files, prepare, progress):
         for name, expected in files.items():
             progress(5 + 75 * done // total, "Checking game files" if not needed else "Preparing game files")
             size, sha = expected
-            if name not in needed:
+            if not probe and name not in needed:
                 checked(target / name, expected)
             if source:
                 if image:
@@ -226,10 +299,10 @@ def prepare_assets(args, progress, upgrading=False):
     progress(2, "Checking title update 1")
     try:
         data = tu.read_package(package) if package else None
-    except (ValueError, BadZipFile, RuntimeError) as error:
+    except (ValueError, BadZipFile, RuntimeError, EOFError, ZlibError) as error:
         raise WrongInput("update", str(error)) from error
     if prepare:
-        local(ASSETS).mkdir(exist_ok=True)
+        local(ASSETS).mkdir(parents=True, exist_ok=True)
     disc(args.game, files["disc"], prepare, progress)
     progress(82, "Checking the updated game image")
     if prepare and need_update:
@@ -243,7 +316,7 @@ def prepare_assets(args, progress, upgrading=False):
                     raise ValueError(f"Missing {helper.name}. Restore the launcher support files.")
                 run(TOOLS / "title_update/build.cmd")
             # Keep non-ASCII installation paths out of the patcher's narrow argv.
-            run(helper, "assets/disc/default.xex", "assets/update/default.xexp", "assets/update/default.xex")
+            run(helper, "disc/default.xex", "update/default.xexp", "update/default.xex", cwd=ASSETS)
     for name, expected in files["update"].items():
         checked(update / name, expected)
 
@@ -287,20 +360,44 @@ def prepare_files(args, progress, upgrading=False):
     return generated
 
 
-def warm_shaders(progress):
-    # The host takes this path before loading the guest, profile, window or audio.
-    if not local(BUILD / "cache/pipelines.bin").is_file():
-        progress(97, "Shaders will be compiled on this PC during play")
+def prepare_shader_inputs():
+    """Build the TU1 shader library from the same verified local sources as the game."""
+    from graphics.shader_inputs import shader_inputs
+    expected = "f3512af0ba3a88c1ce9f9b0df10455fb59029ed5ce5026338c0269ebd661414b"
+    path = local(ASSETS / "pc/shader-inputs.dat")
+    if path.is_file() and digest(path) == expected:
         return
-    for name in ("shaders.bin", "pipelines.bin", "shaders_dxbc.bin", "shaders_spirv.bin"):
-        local(BUILD / "cache" / name)
-    progress(98, "Preparing previously cached Direct3D 12 pipelines")
+    with TemporaryDirectory(dir=path.parent) as temp:
+        staged = Path(temp) / path.name
+        with staged.open("wb") as stream:
+            for stage, code in shader_inputs(ASSETS):
+                stream.write(struct.pack("<II", stage, len(code)))
+                stream.write(code)
+        if digest(staged) != expected:
+            raise ValueError("Shader library does not match the supported disc and Title Update 1.")
+        staged.replace(path)
+
+
+def warm_shaders(progress):
+    progress(97, "Reading shaders from the verified game files")
+    prepare_shader_inputs()
+    shaders = [local(BUILD / "cache" / name) for name in
+               ("shaders.bin", "shaders_dxbc.bin", "shaders_spirv.bin")]
+    pipelines = local(BUILD / "cache/pipelines.bin")
+    local(BUILD / "logs/shader-preparation.log")
+    progress(98, "Preparing Direct3D 12, Direct3D 11 and Vulkan shaders and Direct3D 12 pipelines")
+    # Run before loading the guest, profile, window or audio. The host merges existing caches.
     result = subprocess.run([BUILD / "Bodycount.exe", "--prepare-shaders"], cwd=BUILD,
                             stdin=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW)
-    if result.returncode == 2:
-        progress(98, "Shaders ready. Remaining pipelines will be built on demand")
-    elif result.returncode:
+    if result.returncode not in (0, 2):
         raise ValueError(f"Shader preparation failed ({result.returncode}). See game/logs/shader-preparation.log.")
+    if result.returncode == 2:
+        progress(98, "Shaders ready. This device will build remaining Direct3D 12 pipelines during play")
+    else:
+        shaders.append(pipelines)
+    for path in shaders:
+        if not path.is_file() or path.stat().st_size <= 8:
+            raise ValueError(f"Preparation produced no {path.name}. Check that the installation is writable.")
 
 
 def setup(args, progress):
@@ -308,11 +405,14 @@ def setup(args, progress):
     if args.action != "prepare":
         if upgrading:
             raise ValueError("Bodycount was updated. Choose Prepare game before verifying or playing.")
+        if PORTABLE and not (ASSETS / "disc/default.xex").is_file() and (SOURCES / "disc/default.xex").is_file():
+            raise ValueError("Choose Prepare game to move the existing installation into assets/installed.")
         prepare_files(args, progress)
         progress(100, "Bodycount TU1 ready")
         return
     # RecompLauncher looks for this file even after a cancelled setup. Invalidate
     # it before writing game data and publish it atomically after all checks.
+    migrate_installed()
     marker = local(ASSETS / READY)
     previous = marker.read_bytes() if marker.is_file() else None
     marker.unlink(missing_ok=True)
@@ -343,12 +443,12 @@ def setup(args, progress):
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("verify", "prepare"))
+    parser.add_argument("action", choices=("verify", "prepare", "detect"))
     parser.add_argument("--game", type=lambda path: Path(path) if path else None)
     parser.add_argument("--update", type=lambda path: Path(path) if path else None)
     parser.add_argument("--cancel-file", type=Path)
     args = parser.parse_args()
-    managed = os.environ.get("RECOMPLAUNCHER") == "1"
+    managed = args.action != "detect" and os.environ.get("RECOMPLAUNCHER") == "1"
     last = None
 
     def progress(percent, message):
@@ -361,6 +461,11 @@ def main():
             last = percent, message
 
     try:
+        if args.action == "detect":
+            # Windows paths cannot contain tabs or line breaks. No installation lock or writes.
+            for role, (path, message) in detect_sources(args.game, args.update, progress).items():
+                print(f"{role}\t{path or ''}\t{message}")
+            return 0
         progress(0, "Checking installation")
         if PORTABLE:
             from install_update import exclusive

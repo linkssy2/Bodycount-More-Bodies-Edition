@@ -15,12 +15,12 @@ An unofficial native PC recompilation of **Bodycount**, built on [TGP482’s Xbo
 
 | Download | Run after extracting |
 | --- | --- |
-| [Windows x64](https://github.com/linkssy2/Bodycount-More-Bodies-Edition/releases) · `Bodycount-More-Bodies-Edition-Windows.zip` | Open **Bodycount Launcher.exe**. Direct3D 12, Direct3D 11 and Vulkan are available. |
+| [Windows x64](https://github.com/linkssy2/Bodycount-More-Bodies-Edition/releases) · `Bodycount-More-Bodies-Edition-Windows.zip` | Open **bodycount.exe** in the top folder. Direct3D 12, Direct3D 11 and Vulkan are available. |
 | [Native Linux x86-64](https://github.com/linkssy2/Bodycount-More-Bodies-Edition/releases) · `Bodycount-More-Bodies-Edition-Linux-x86_64.tar.gz` | Run `./Bodycount.sh`. The experimental Linux build uses Vulkan. |
 
 1. Extract the whole archive into a new writable folder. Keep the launcher and its subfolders together.
-2. Open **Game files** and select the disc and update. You can also place one supported ISO and the update ZIP in `assets/`.
-3. Choose **Prepare game**. The first build takes several minutes. When it finishes, choose **Play**.
+2. Place your ISO and Title Update 1 ZIP or raw update in `assets/`. Choose **Install** to detect and verify both files, even if you renamed them.
+3. When both files pass, choose **Install** again. The first build takes several minutes. When it finishes, choose **Play**. For files elsewhere or an extracted disc, use **Game files**.
 
 [![Windows launcher using the original title artwork from a user-supplied ISO](docs/images/launcher.png)](docs/images/launcher.png)
 
@@ -51,13 +51,15 @@ Open **Options** from the main menu or pause screen. Change settings in the game
 
 ### Play your way
 
+Move either thumbstick in the main menu or Pause to take control and hide the pointer. Move or click the mouse to switch back. In Video, Audio and Keyboard & Mouse, use the D-pad or left stick to adjust values and LB or RB to switch columns.
+
 **Campaign** keeps its own progression. In **Bodycount Mode**, scroll through all 17 missions and left-click one to launch it. At a weapon cache, hover to preview a weapon, left-click to equip it as primary or click **Secondary** for the other slot. See the [default bindings](CONTROLS.md).
 
 **F10** opens the RexLiveless Guide. Local play tracks 41 achievements worth 1,000G. Public achievement sync and internet matchmaking still need confirmation with signed-in players.
 
 ## Testing and feedback
 
-The first visit to an area can hitch while the renderer builds its local shader cache. Native Linux reached the main menu using software Vulkan under WSL. A full campaign playthrough, physical Linux GPU testing, Steam Deck and Proton testing remain outstanding.
+Setup compiles shaders from your own game files using draw variants observed across all 17 mission openings. It also prepares Direct3D 12 pipelines on supported devices. Unseen effects, driver changes and Vulkan pipeline creation can still cause hitches. Native Linux reached the main menu using software Vulkan under WSL. A full campaign playthrough, physical Linux GPU testing, Steam Deck and Proton testing remain outstanding.
 
 [Report a problem](https://github.com/linkssy2/Bodycount-More-Bodies-Edition/issues) with your build version, OS, GPU, graphics API, frame cap, mission and steps to reproduce. A screenshot or short clip helps. Keep disc files, saves and account data private.
 

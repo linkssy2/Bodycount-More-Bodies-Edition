@@ -1,5 +1,6 @@
 // Isolated test against the user's SDK texture dump, with no game or GPU startup.
 #include "common/prompts.h"
+#include "common/pad_activity.h"
 #include "common/bindings.h"
 #include "gpu/texturedumper.h"
 #include <cassert>
@@ -11,7 +12,106 @@ using namespace gpu::texturedumper;
 RuntimePack source;
 void gpu::texturedumper::SetRuntimePack(RuntimePack pack) { source = pack; }
 
+void CheckController() {
+    using namespace input;
+    bodycount::PadActivity activity;
+    Pad pad{.connected = true};
+    // A keyboard-owned guest port remains connected even without hardware.
+    assert(!activity.Sample(pad, false));
+    assert(activity.Sample(pad, true) && !activity.Sample(pad, true));
+    assert(!activity.Sample(pad, false));
+    assert(activity.Sample(pad, true) && !activity.Sample(pad, true));
+    for (auto key : {kA, kB, kX, kY, kLeftShoulder, kRightShoulder, kLeftThumb, kRightThumb,
+                     kStart, kBack, kDpadUp, kDpadDown, kDpadLeft, kDpadRight}) {
+        pad.buttons = key;
+        assert(activity.Sample(pad, true) && !activity.Sample(pad, true));
+        pad.buttons = 0;
+        assert(!activity.Sample(pad, true));
+    }
+    for (auto* axis : {&pad.lx, &pad.ly, &pad.rx, &pad.ry}) {
+        *axis = -26000;
+        assert(activity.Sample(pad, true) && !activity.Sample(pad, true));
+        *axis = 0;
+        assert(!activity.Sample(pad, true));
+    }
+    pad.left_trigger = 128;
+    assert(activity.Sample(pad, true) && !activity.Sample(pad, true));
+    pad.left_trigger = 0;
+    assert(!activity.Sample(pad, true));
+    pad.lx = 8000;
+    assert(!activity.Sample(pad, true));
+    pad.lx = 11000;
+    assert(activity.Sample(pad, true));
+    for (int x : {8950, 9100, 10200, 10500}) {
+        pad.lx = int16_t(x);
+        assert(!activity.Sample(pad, true));
+    }
+    pad.lx = 25000;
+    assert(activity.Sample(pad, true));
+    pad.buttons = kStart;
+    assert(activity.Sample(pad, true) && !activity.Sample(pad, true));
+    pad.buttons = 0;
+    assert(!activity.Sample(pad, true));
+    pad.lx = -32768;
+    assert(activity.Sample(pad, true));
+    pad.lx = 0;
+    pad.right_trigger = 30;
+    assert(!activity.Sample(pad, true));
+    pad.right_trigger = 31;
+    assert(activity.Sample(pad, true));
+    pad.right_trigger = 29;
+    assert(!activity.Sample(pad, true));
+    pad.right_trigger = 32;
+    assert(!activity.Sample(pad, true));
+    pad.right_trigger = 200;
+    assert(activity.Sample(pad, true));
+    using bodycount::MenuDirection;
+    assert(MenuDirection(0, 14000, 0) == 0);
+    assert(MenuDirection(0, 21000, 0) == kDpadUp);
+    assert(MenuDirection(20000, 19000, kDpadUp) == kDpadUp);
+    assert(MenuDirection(28000, 18000, kDpadUp) == kDpadRight);
+    assert(MenuDirection(-32768, 0, kDpadRight) == kDpadLeft);
+    assert(MenuDirection(0, -28000, kDpadLeft) == kDpadDown);
+    assert(MenuDirection(0, 5000, kDpadDown) == 0);
+    uint16_t stick = 0;
+    pad = {.connected = true, .buttons = kA, .ly = -24000, .rx = 21000};
+    bodycount::NavigateMenu(pad, stick);
+    assert(pad.buttons == (kA | kDpadDown) && !pad.ly && pad.rx == 21000);
+    pad = {.connected = true, .buttons = kDpadUp, .lx = 26000};
+    bodycount::NavigateMenu(pad, stick);
+    assert(pad.buttons == kDpadUp && !pad.lx);
+    // In main and pause menus, the very first tilt switches prompts and moves
+    // the selected row on the same report. Neither stick needs a button.
+    for (bool right : {false, true}) {
+        pad = {.connected = true};
+        activity = {};
+        assert(activity.Sample(pad, true));
+        stick = 0;
+        auto tilt = [&](int16_t x, int16_t y, bool takeover, uint16_t expected) {
+            Pad report{.connected = true};
+            (right ? report.rx : report.lx) = x;
+            (right ? report.ry : report.ly) = y;
+            assert(activity.Sample(report, true) == takeover);
+            bodycount::NavigateMenu(report, stick, true);
+            assert(report.buttons == expected && !report.lx && !report.ly && !report.rx && !report.ry);
+        };
+        tilt(0, 8191, false, 0);
+        tilt(0, 8192, true, kDpadUp);
+        tilt(0, 8200, false, kDpadUp);
+        tilt(0, 6000, false, 0);
+        tilt(6000, -6100, true, kDpadDown);
+        tilt(0, 0, false, 0);
+        tilt(-32768, 0, true, kDpadLeft);
+        tilt(32767, 0, true, kDpadRight);
+        tilt(0, 0, false, 0);
+    }
+    pad = {.buttons = kDpadDown, .ly = 22000, .rx = 29000};
+    bodycount::NavigateMenu(pad, stick, true);
+    assert(pad.buttons == kDpadDown && !pad.ly && !pad.rx);
+}
+
 int main(int argc, char** argv) {
+    CheckController();
     assert(argc == 3 || argc == 4);
     std::ifstream in(argv[1], std::ios::binary);
     char header[128];
@@ -22,9 +122,11 @@ int main(int argc, char** argv) {
     bodycount::prompts::Install();
     assert(source.variant() == 1);
     bodycount::prompts::SetKeyboardMouse(false);
+    assert(!bodycount::prompts::KeyboardMouse());
     const auto padVariant = source.variant();
     assert(padVariant && padVariant != 1);
     bodycount::prompts::SetKeyboardMouse(true);
+    assert(bodycount::prompts::KeyboardMouse());
     assert(source.variant() == 1);
     xenos::TextureFetch t;
     t.width = 512;

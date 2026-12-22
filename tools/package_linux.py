@@ -75,8 +75,11 @@ def inputs(stage):
     yield "linux/Bodycount.png", ROOT / "out/launcher/Bodycount.png"
     for name in ("frontend.py", "setup.py", "build_guest.py", "recomplauncher.sh"):
         yield "linux/" + name, ROOT / "linux" / name
-    yield "assets/SETUP.txt", (b"Choose your Bodycount ISO or extracted disc and Title Update 1 in Bodycount.sh.\n"
-                               b"You can also put the ISO and title update ZIP here. See README.md for details.\n")
+    yield "assets/SETUP.txt", (b"Place the Bodycount ISO and Title Update 1 ZIP or raw update here.\n"
+                               b"Launch Bodycount.sh and choose Install to verify both files.\n"
+                               b"When both pass, choose Install again to begin setup.\n"
+                               b"Setup puts the game files in assets/installed and shaders in cache.\n"
+                               b"Use Game files to choose sources elsewhere. See README.md for details.\n")
     yield "lib/title-ffmpeg", ROOT / "out/launcher/title-ffmpeg-linux"
     for name in ("setup_backend.py", "title_art.py", "files.sha256"):
         yield f"{PAYLOAD}/{name}", ROOT / "launcher" / name
@@ -140,7 +143,8 @@ def package(output):
                 if name in PROGRAMS or name.startswith("lib/"):
                     if not data.startswith(b"\x7fELF\x02\x01") or data[18:20] != b"\x3e\0":
                         raise ValueError(f"Invalid x86-64 ELF file {name}")
-                if name == "Bodycount" and (b"Bodycount.so\0" not in data or TU1.encode() not in data):
+                if name == "Bodycount" and (b"Bodycount.so\0" not in data or TU1.encode() not in data
+                                             or b"--prepare-shaders\0" not in data):
                     raise ValueError("Rebuild the shipping Linux TU1 host before packaging.")
                 if name in ("Bodycount", "linux/frontend.py", "linux/Bodycount.png"):
                     if any(token in data for token in (b"BODYCOUNT_LOOK_TRACE", b"BODYCOUNT_FPS_TRACE",

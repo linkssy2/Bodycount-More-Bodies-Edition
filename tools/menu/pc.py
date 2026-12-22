@@ -8,7 +8,7 @@ from xml.etree import ElementTree as ET
 
 # Embedded Python in the launcher omits the script directory from sys.path.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from extract import ROOT, TOOLS, LOCAL, PC, LANGUAGE, entries
+from extract import ASSETS, TOOLS, LOCAL, PC, LANGUAGE, entries
 from reticles import reticles
 
 sys.path.insert(0, str(TOOLS))
@@ -439,7 +439,7 @@ def platform_config():
         record = b"\0\0\0\2property\0name\0" + name + b"\0value\0" + str(value).encode("ascii") + b"\0"
         return struct.pack(">H", len(record)) + record + b"\0\4\5\0\0\0"
 
-    data = (ROOT / "assets/disc/data_x360/config_platform.dat").read_bytes()
+    data = (ASSETS / "disc/data_x360/config_platform.dat").read_bytes()
     rendering = b"configset\0name\0Rendering\0"
     vram = prop(b"VRAMAllocation", 160432128)
     if data.count(rendering + vram) != 1 or b"VisibleInstanceCapacity\0" in data or b"ParameterPoolCapacity\0" in data:
@@ -496,7 +496,7 @@ def main():
     # Include the ultrawide lists and the first mission's animated HUD.
     # Changing the reserve also moves LEVEL (see BodycountSavedAmmo).
     name = "memory_map_update.dat"
-    memory = (ROOT / "assets/disc/data/system" / name).read_bytes()
+    memory = (ASSETS / "disc/data/system" / name).read_bytes()
     gui = b"heap\0name\0GUI\0size\0"
     original = gui + b"4006076\0"
     if memory.count(original) != 1:

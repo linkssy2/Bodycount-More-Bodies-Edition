@@ -26,6 +26,7 @@
 
 #include <algorithm>
 #include <condition_variable>
+#include <cstdio>
 #include <cstring>
 #include <deque>
 #include <filesystem>
@@ -457,6 +458,17 @@ bool FlushShaderCache(size_t& entries, std::string& error, ShaderTarget target) 
         }
     }
     entries = disk.index.size();
+    return true;
+}
+
+bool PrepareShaderCaches() {
+    size_t entries;
+    std::string error;
+    if (!FlushShaderCache(entries, error, ShaderTarget::Spirv) || !entries) {
+        LOGE("%s", error.empty() ? "No Vulkan shaders prepared" : error.c_str());
+        return false;
+    }
+    std::printf("Verified %zu cached Vulkan shaders.\n", entries);
     return true;
 }
 

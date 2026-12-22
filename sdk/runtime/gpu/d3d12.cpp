@@ -718,7 +718,9 @@ struct FetchHash {
 class D3D12Backend final : public Backend, public Context {
 public:
     ~D3D12Backend() override;
-    bool PreparePipelines() { return CreateDevice() && CreateRootSignature() && LoadPipelineCache(); }
+    bool PreparePipelines(std::span<const PipelineInput> inputs) {
+        return CreateDevice() && CreateRootSignature() && LoadPipelineCache(inputs);
+    }
     uint64_t MakeUiTexture(uint32_t width, uint32_t height, const uint8_t* rgba) override;
     void QueueUiTextureDelete(uint64_t texture) override { ui_delete_.push_back(texture); }
     bool Init(uint32_t width, uint32_t height) override;
@@ -763,7 +765,7 @@ private:
     void CreateHeaps();
     bool CreateRootSignature();
     void CreateFrames();
-    bool LoadPipelineCache();
+    bool LoadPipelineCache(std::span<const PipelineInput> inputs = {});
     bool StorePipeline(const PipelineKey& k, D3D12_SHADER_BYTECODE vs, D3D12_SHADER_BYTECODE ps,
                        ID3D12PipelineState* pso);
 
@@ -1383,7 +1385,7 @@ std::vector<CachedPipeline> ParsePipelines(const std::vector<uint8_t>& file, siz
 
 // every pipeline earlier runs made is made again before the first frame, so none is made mid game; a driver change
 // makes them from the DXIL and writes the file again
-bool D3D12Backend::LoadPipelineCache() {
+bool D3D12Backend::LoadPipelineCache(std::span<const PipelineInput> inputs) {
     auto start = std::chrono::steady_clock::now();
     std::filesystem::path path = PipelineCachePath();
     auto file = ReadWhole(path);
@@ -1395,17 +1397,33 @@ bool D3D12Backend::LoadPipelineCache() {
 
     // Both buffers must outlive creation and serialization. Prefer the driver's local blobs.
     const size_t local = cached.size();
-    auto seed = PreloadD3D12();
+    // At install time the game supplies freshly compiled bytecode and recorded draw
+    // states. Hash the actual compiler output, which can change across DXC versions.
+    std::vector<CachedPipeline> extra;
+    for (const auto& input : inputs) {
+        CachedPipeline c{};
+        static_assert(offsetof(PipelineKey, rt_formats) + sizeof(input.state) == sizeof(PipelineKey));
+        std::memcpy(reinterpret_cast<uint8_t*>(&c.key) + offsetof(PipelineKey, rt_formats),
+                    input.state.data(), sizeof(input.state));
+        c.key.vs = Hash64(input.vs.data(), input.vs.size());
+        c.vs = {input.vs.data(), input.vs.size()};
+        if (!input.ps.empty()) {
+            c.key.ps = Hash64(input.ps.data(), input.ps.size());
+            c.ps = {input.ps.data(), input.ps.size()};
+        }
+        extra.push_back(c);
+    }
+    auto seed = inputs.empty() ? PreloadD3D12() : std::vector<uint8_t>{};
     size_t end = sizeof(header);
     if (seed.size() >= end && std::memcmp(seed.data(), header, end) == 0) {
-        auto extra = ParsePipelines(seed, end, true);
-        if (end == seed.size()) {
-            std::unordered_set<uint64_t> keys;
-            for (const auto& c : cached) keys.insert(Hash64(&c.key, sizeof(c.key)));
-            for (const auto& c : extra) {
-                if (keys.insert(Hash64(&c.key, sizeof(c.key))).second) cached.push_back(c);
-            }
-        }
+        extra = ParsePipelines(seed, end, true);
+        if (end != seed.size()) extra.clear();
+    }
+    if (!extra.empty()) {
+        std::unordered_set<uint64_t> keys;
+        for (const auto& c : cached) keys.insert(Hash64(&c.key, sizeof(c.key)));
+        for (const auto& c : extra)
+            if (keys.insert(Hash64(&c.key, sizeof(c.key))).second) cached.push_back(c);
     }
 
     std::vector<ComPtr<ID3D12PipelineState>> made(cached.size());
@@ -1440,10 +1458,10 @@ bool D3D12Backend::LoadPipelineCache() {
         count++;
     }
     auto took = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start);
-    if (!seed.empty()) LOGR("D3D12: preloaded %zu of %zu missing pipelines", added, cached.size() - local);
+    if (!extra.empty()) LOGR("D3D12: preloaded %zu of %zu missing pipelines", added, cached.size() - local);
     LOGR("D3D12: %zu pipelines made from the cache in %lld ms%s", count, static_cast<long long>(took.count()),
          stale ? ", driver changed" : "");
-    return stored && !seed.empty() && end == seed.size() && count == cached.size() && pipeline_cache_.good();
+    return stored && !extra.empty() && count == cached.size() && pipeline_cache_.good();
 }
 
 // flushed per pipeline, so an exit or a crash keeps every one before it
@@ -2000,16 +2018,23 @@ void D3D12Backend::TakeBuilt() {
     built_.clear();
 }
 
+std::string ResolveSource(bool ms, bool filter, bool stencil) {
+    return std::string("#define MS ") + (ms ? "1" : "0") + "\n#define FILTER " + (filter ? "1" : "0") + "\n" +
+           "#define STENCIL " + (stencil ? "1" : "0") + "\n" + kResolveHlsl;
+}
+
+bool CompilePassShaders(const std::string& hlsl, const char* entry, std::vector<uint8_t>& vs, std::vector<uint8_t>& ps) {
+    return CompileHlsl("#define vs main\n" + hlsl, L"vs_6_0", vs) &&
+           CompileHlsl(std::string("#define ") + entry + " main\n" + hlsl, L"ps_6_0", ps);
+}
+
 ID3D12PipelineState* D3D12Backend::EnsureResolvePipeline(DXGI_FORMAT rtv, bool ms, bool filter, bool stencil) {
     uint64_t key = uint64_t(rtv) << 3 | uint64_t(stencil) << 2 | uint64_t(filter) << 1 | ms;
     auto& pso = resolve_pipelines_[key];
     if (pso) return pso.Get();
-    std::string src = std::string("#define MS ") + (ms ? "1" : "0") + "\n#define FILTER " + (filter ? "1" : "0") + "\n" +
-                      "#define STENCIL " + (stencil ? "1" : "0") + "\n" + kResolveHlsl;
     std::vector<uint8_t> vs;
     std::vector<uint8_t> ps;
-    if (!CompileHlsl("#define vs main\n" + src, L"vs_6_0", vs)) return nullptr;
-    if (!CompileHlsl("#define ps main\n" + src, L"ps_6_0", ps)) return nullptr;
+    if (!CompilePassShaders(ResolveSource(ms, filter, stencil), "ps", vs, ps)) return nullptr;
     D3D12_GRAPHICS_PIPELINE_STATE_DESC d{};
     d.pRootSignature = root_.Get();
     d.VS = {vs.data(), vs.size()};
@@ -4057,8 +4082,7 @@ ID3D12PipelineState* D3D12Backend::EnsurePassPipeline(const std::string& hlsl, c
     if (pso) return pso.Get();
     std::vector<uint8_t> vs;
     std::vector<uint8_t> ps;
-    if (!CompileHlsl("#define vs main\n" + hlsl, L"vs_6_0", vs)) return nullptr;
-    if (!CompileHlsl(std::string("#define ") + entry + " main\n" + hlsl, L"ps_6_0", ps)) return nullptr;
+    if (!CompilePassShaders(hlsl, entry, vs, ps)) return nullptr;
     D3D12_GRAPHICS_PIPELINE_STATE_DESC d{};
     d.pRootSignature = root_.Get();
     d.VS = {vs.data(), vs.size()};
@@ -4415,6 +4439,17 @@ bool D3D12Backend::QueryResult(uint32_t q, uint32_t& samples) {
 
 std::unique_ptr<Backend> CreateBackend() { return std::make_unique<D3D12Backend>(); }
 
-bool PrepareD3D12Pipelines() { return std::make_unique<D3D12Backend>()->PreparePipelines(); }
+bool PrepareD3D12PassShaders() {
+    std::vector<uint8_t> vs, ps;
+    for (bool ms : {false, true})
+        for (bool stencil : {false, true})
+            if (!CompilePassShaders(ResolveSource(ms, false, stencil), "ps", vs, ps)) return false;
+    return CompilePassShaders(ResolveSource(false, true, false), "ps", vs, ps) &&
+           CompilePassShaders(kBlitHlsl, "blit", vs, ps);
+}
+
+bool PrepareD3D12Pipelines(std::span<const PipelineInput> inputs) {
+    return std::make_unique<D3D12Backend>()->PreparePipelines(inputs);
+}
 
 }  // namespace gpu

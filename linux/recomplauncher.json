@@ -29,13 +29,14 @@
   "prepare": {
     "program": ["linux/recomplauncher.sh"],
     "args": ["prepare", "--game={input:game}", "--update={input:update}"],
-    "label": "Verify Bodycount, apply Title Update 1 and prepare PC files",
+    "label": "Verify Bodycount, apply Title Update 1 and prepare Vulkan shaders",
     "keeps_copy": true,
     "done": [
-      "{install}/assets/.bodycount-ready-v1.json",
-      "{install}/assets/disc/default.xex",
-      "{install}/assets/update/default.xex",
-      "{install}/assets/pc/gui/menus/in_game/pc_menus.xml",
+      "{install}/assets/installed/.bodycount-ready-v1.json",
+      "{install}/assets/installed/disc/default.xex",
+      "{install}/assets/installed/update/default.xex",
+      "{install}/assets/installed/pc/gui/menus/in_game/pc_menus.xml",
+      "{install}/cache/shaders_spirv.bin",
       "{install}/Bodycount",
       "{install}/Bodycount.so"
     ]

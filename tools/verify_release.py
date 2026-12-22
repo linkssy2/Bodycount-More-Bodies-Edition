@@ -10,7 +10,7 @@ BASE = "Bodycount-More-Bodies-Edition-"
 SUMS = "support/SHA256SUMS"
 LINUX = {"Bodycount", "Bodycount.sh", "lib/title-ffmpeg", "compiler/xex_recomp", "compiler/clang++",
          "compiler/ld.lld", "linux/recomplauncher.sh", "support/payload/apply-title-update"}
-WINDOWS = {"game/Bodycount.exe", "Bodycount Launcher.exe", "Bodycount Setup.exe", "support/payload/title-ffmpeg.exe"}
+WINDOWS = {"game/Bodycount.exe", "Bodycount Launcher.exe", "bodycount.exe", "support/payload/title-ffmpeg.exe"}
 BLOCK = {"cache", "captures", "logs", "hdd", "saves", "diagnostics", "__pycache__", ".git", "evidence",
          "settings.toml", "launcher.json", "preferences.ini", "bodycount.so", "bodycount.dll", "game.stubs"}
 EXTENSIONS = {".xex", ".iso", ".bik", ".mp4", ".wmv", ".nfs", ".bin", ".zip", ".pdb", ".dbg", ".dmp",

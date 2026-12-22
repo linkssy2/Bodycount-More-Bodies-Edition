@@ -16,12 +16,41 @@ namespace MoreBodies
 #else
         internal static readonly string Root = Path.GetDirectoryName(typeof(Runtime).Assembly.Location);
 #endif
+        internal static readonly string AssetsDir = Path.Combine(Root, "assets");
 #if LAUNCHER_PORTABLE
+        internal static readonly string ContentDir = Path.Combine(AssetsDir, "installed");
         internal static readonly string GameDir = Path.Combine(Root, "game");
         internal static readonly string PayloadDir = Path.Combine(Root, @"support\payload");
         internal static readonly string CacheDir = Path.Combine(Root, @"support\launcher");
         internal static bool NeedsPrepare { get { return File.Exists(Path.Combine(Root, @"support\.prepare-required")); } }
+
+        // Route extracted copies to Prepare even when the generated DLL needs rebuilding.
+        // This is a setup hint only. Play always checks the full installed layout below.
+        static bool HasDisc(string dir) { return File.Exists(Path.Combine(dir, @"disc\default.xex")); }
+        static bool HasUpdate(string dir)
+        {
+            return File.Exists(Path.Combine(dir, @"update\default.xexp")) ||
+                File.Exists(Path.Combine(dir, @"update\default.xex"));
+        }
+
+        internal static bool HasMedia
+        {
+            // Prepare can resume if it moved the disc but not the update.
+            get { return (HasDisc(ContentDir) || HasDisc(AssetsDir)) &&
+                (HasUpdate(ContentDir) || HasUpdate(AssetsDir)); }
+        }
+
+        internal static bool NeedsMigration
+        {
+            get { return (!HasDisc(ContentDir) || !HasUpdate(ContentDir)) && HasMedia; }
+        }
+
+        internal static bool NeedsSources
+        {
+            get { return !NeedsPrepare && !File.Exists(Path.Combine(GameDir, "Bodycount.dll")) && !HasMedia; }
+        }
 #else
+        internal static readonly string ContentDir = AssetsDir;
         internal static readonly string GameDir = Path.Combine(Root, @"out\build\release");
         internal static readonly string PayloadDir = Path.Combine(Root, "launcher");
         internal static readonly string CacheDir = Path.Combine(Root, @"out\launcher");
@@ -83,10 +112,15 @@ namespace MoreBodies
                 if (Directory.Exists(extra)) return "Move the extra assets folder before playing. Found " + extra;
             }
 
-            string assets = Path.Combine(Root, "assets");
+            string assets = ContentDir;
 #if LAUNCHER_PORTABLE
-            if (!Present(GameDir, "Bodycount.dll"))
-                return "Choose your disc and Title Update 1, then select Prepare game.";
+            if (NeedsSources)
+                return "Add the disc and Title Update 1 to assets, or choose them below.";
+            if (NeedsMigration)
+                return "Previous installation found. Select Prepare game to move it into assets\\installed.";
+            // The module can exist before setup finishes preparing shaders.
+            if (!Present(GameDir, "Bodycount.dll") || !Present(assets, ".bodycount-ready-v1.json"))
+                return "Setup is incomplete. Select Prepare game to finish installation.";
 #endif
             foreach (string name in Assets)
                 if (!Present(assets, name)) return "Prepare game files. Missing " + name + ".";

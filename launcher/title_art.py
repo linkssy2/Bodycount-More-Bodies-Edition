@@ -14,7 +14,9 @@ def movie(root, source=None):
     """Prefer the installed movie. For an ISO, cache only the one checked extent."""
     try:
         assets = root / "assets"
-        installed = assets / "disc" / TITLE
+        installed = assets / "installed/disc" / TITLE
+        if not installed.is_file():
+            installed = assets / "disc" / TITLE
         if installed.is_file():
             path = installed
         else:

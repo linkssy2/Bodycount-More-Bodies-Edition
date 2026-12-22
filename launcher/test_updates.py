@@ -102,7 +102,9 @@ class ReleaseTests(unittest.TestCase):
     def test_scope_and_preservation(self):
         protected = ("game/hdd/profile.bin", "game/settings.toml", "game/cache/pipelines.bin", "game/Bodycount.dll",
                      "game/compiler/work/Bodycount/built.txt", "support/launcher/preferences.ini", "assets/disc/default.xex",
-                     "assets/update/default.xex", "assets/pc/gui/menu.xml", "game/logs/bodycount.log")
+                     "assets/update/default.xex", "assets/pc/gui/menu.xml", "game/logs/bodycount.log",
+                     "assets/installed/disc/default.xex", "assets/installed/update/default.xex",
+                     "assets/installed/pc/gui/menu.xml")
         for name in protected:
             self.assertFalse(update.owned(name))
             path = self.base / name

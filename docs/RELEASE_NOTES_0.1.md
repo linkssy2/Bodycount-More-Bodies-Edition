@@ -4,8 +4,12 @@
 
 This first review build brings Bodycount to Windows x64 and experimental native Linux x86-64. The portable launcher builds the game locally from the player's Xbox 360 disc and Title Update 1.
 
+Put both files in `assets/`. Choose **Install** to verify them, then **Install** again when the launcher says they’re ready. Setup stores the extracted files in `assets/installed/`. On an older installation, choose **Prepare game** to move the extracted files there.
+
 ## Highlights
 
+- Prepare shaders locally before first play. Windows builds Direct3D 12, Direct3D 11 and Vulkan shaders. Linux builds Vulkan shaders. On supported Windows GPUs, setup also builds the Direct3D 12 pipelines for the recorded mission routes.
+- Switch between mouse and controller in the main and pause menus. Either thumbstick takes control and hides the pointer. Move or click the mouse to switch back. Use LB and RB to switch columns in the PC options pages.
 - Aim with the mouse, rebind 19 gameplay actions, and use separate **R** and **E** inputs to reload and interact. Keyboard and mouse prompts follow the current bindings.
 - Play the campaign or replay all 17 missions in **Bodycount Mode**. Browse the mission list and weapon caches with the mouse wheel.
 - Select **Unlimited** with **V-Sync Off** and enable the in-game FPS and frame-time graph. Fixed limits range from 30 to 144 FPS.
@@ -14,6 +18,8 @@ This first review build brings Bodycount to Windows x64 and experimental native 
 - Use the animated launcher, reduce motion when preferred or import the included RecompLauncher manifest. Press **F10** to open the RexLiveless Guide.
 
 ## Tested scope
+
+Clean installations and upgrades from the earlier folder layout passed on Windows and under WSL. Both thumbsticks passed offline checks for menu navigation, diagonal movement and switching back to the mouse. Physical controller coverage is limited.
 
 Windows preparation, repeat verification and the RecompLauncher launch command passed on an isolated installation. The in-game settings screenshots were captured at 2560 × 1440. The 4K tower view used a private Direct3D 12 capture session. The 5K street view is an earlier gameplay capture with the graph enabled. These images show individual moments, not comparative benchmarks.
 

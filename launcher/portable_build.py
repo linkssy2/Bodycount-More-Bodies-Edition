@@ -16,7 +16,7 @@ def ensure_game(root, progress, prepare):
     state = kit / "work/Bodycount"
     host = game / "Bodycount.exe"
     module = game / "Bodycount.dll"
-    image = root / "assets/update/default.xex"
+    image = root / "assets/installed/update/default.xex"
     record = state / "build.json"
     stamp = state / "built.txt"
     log = game / "logs/compile.log"

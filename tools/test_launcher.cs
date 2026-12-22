@@ -74,6 +74,55 @@ namespace MoreBodies
             return result;
         }
 
+        static Cursor QueryCursor(Control control)
+        {
+            var query = new QueryCursorEventArgs(Mouse.PrimaryDevice, Environment.TickCount) {
+                RoutedEvent = Mouse.QueryCursorEvent };
+            control.RaiseEvent(query);
+            return query.Cursor;
+        }
+
+        static void Handoff(Launcher ui)
+        {
+            ui.Window.Show();
+            ui.Window.Activate();
+            WaitUntil(() => ui.Window.IsActive, 5);
+            var pad = new Controller.Navigation();
+            var files = ui.Find<Button>("Files");
+            var settings = ui.Find<Button>("Settings");
+            ui.Find<Button>("Play").Focus();
+            Require(pad.Input(0x1000, 0, 22000) == Key.None && pad.Input(0x1000, 0, 21000) == Key.None,
+                "Held input leaked across controller connection");
+            Require(pad.Input(0, 0, 0) == Key.None && pad.Input(0, -9000, 16000) == Key.None, "Stick drift");
+            ui.Window.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(ui.Window),
+                Environment.TickCount, Key.Down) { RoutedEvent = Keyboard.PreviewKeyDownEvent });
+            Require(files.IsDefault && QueryCursor(files) == Cursors.Hand, "Keyboard handoff");
+            ui.Gamepad(pad.Input(2, 0, 0), true);
+            Require(settings.IsDefault && QueryCursor(settings) == Cursors.None, "Immediate D-pad handoff");
+            files.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, Environment.TickCount) {
+                RoutedEvent = Mouse.MouseEnterEvent });
+            ui.Pointer(Mouse.GetPosition(ui.Window), false);
+            Require(settings.IsDefault && ui.Window.ForceCursor, "Stationary mouse reclaimed selection");
+            ui.Gamepad(pad.Input(0x1002, 0, 0), true);
+            Require(ui.Find<StackPanel>("Preferences").IsVisible, "A while D-pad held");
+            Require(pad.Input(0x1002, 0, 0) == Key.None, "Repeated activation");
+            ui.Pointer(Mouse.GetPosition(ui.Window) + new Vector(6, 0), false);
+            Require(QueryCursor(ui.Find<CheckBox>("Reduce")) == Cursors.Hand, "Mouse movement");
+            ui.Gamepad(pad.Input(0, 0, -22000), true);
+            Require(ui.Find<CheckBox>("Minimize").IsFocused && ui.Window.ForceCursor, "Stick handoff");
+            Require(pad.Input(0, 0, -17000) == Key.None && pad.Input(0, 0, -21000) == Key.None, "Stick jitter");
+            ui.Gamepad(pad.Input(0x2000, 0, -22000), true);
+            Require(settings.IsVisible && settings.IsDefault, "B while stick held");
+            ui.Window.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left) {
+                RoutedEvent = Mouse.PreviewMouseDownEvent });
+            Require(QueryCursor(files) == Cursors.Hand, "Click failed to restore cursor");
+            ui.Gamepad(pad.Input(1, 0, 0), true);
+            Require(ui.Window.ForceCursor, "Controller after click");
+            ui.Gamepad(Key.None, false);
+            Require(QueryCursor(files) == Cursors.Hand, "Cursor hidden after unplug");
+            Console.WriteLine("WPF handoff passed with simulated keys, pad samples and mouse events.");
+        }
+
         static void Live(Launcher ui, bool session)
         {
             var burst = (ScaleTransform)ui.Find<Image>("Shards").RenderTransform;
@@ -146,7 +195,67 @@ namespace MoreBodies
             {
                 var app = new Application();
                 System.Threading.SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
+                if (Array.IndexOf(args, "--handoff") >= 0)
+                {
+                    Require(Array.IndexOf(args, "--live") >= 0, "Use --live --handoff on a private desktop.");
+                    var handoff = new Launcher();
+                    Handoff(handoff);
+                    handoff.Window.Close();
+                    app.Shutdown();
+                    return 0;
+                }
 #if LAUNCHER_PORTABLE
+                Require(Runtime.AssetsDir == Path.Combine(Runtime.Root, "assets") &&
+                    Runtime.ContentDir == Path.Combine(Runtime.Root, @"assets\installed"),
+                    "Portable source and installed directories must stay separate.");
+                if (Array.IndexOf(args, "--prepare-check") >= 0)
+                {
+                    bool legacy = File.Exists(Path.Combine(Runtime.AssetsDir, @"disc\default.xex")) ||
+                        File.Exists(Path.Combine(Runtime.AssetsDir, @"update\default.xexp"));
+                    Require(Runtime.HasMedia, "Expected extracted disc and TU1.");
+                    var existing = new Launcher();
+                    var home = existing.Find<Button>("Play");
+                    Require(home.IsEnabled && home.Content.ToString() == "PREPARE", "Expected Prepare.");
+                    home.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    var prepare = existing.Find<Button>("Prepare");
+                    Require(prepare.Visibility == Visibility.Visible && prepare.IsEnabled &&
+                        prepare.Content.ToString() == "Prepare game" &&
+                        existing.Find<Button>("Verify").Content.ToString() == "Verify files",
+                        "Setup requested source media for an existing installation.");
+                    Require(!legacy || (Runtime.NeedsMigration && !existing.Find<Button>("Verify").IsEnabled),
+                        "Legacy files moved or offered Verify before Prepare.");
+                    Capture(existing, "prepare-existing");
+                    existing.Window.Close();
+                    app.Shutdown();
+                    Console.WriteLine("Existing disc and TU1 offered Prepare without source media or migration.");
+                    return 0;
+                }
+                if (Array.IndexOf(args, "--install-check") >= 0)
+                {
+                    var fresh = new Launcher();
+                    fresh.Window.Show();
+                    var home = fresh.Find<Button>("Play");
+                    var install = fresh.Find<Button>("Prepare");
+                    var status = fresh.Find<TextBlock>("InstallStatus");
+                    Require(home.IsEnabled && home.Content.ToString() == "INSTALL", "Expected a clean package.");
+                    home.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Require(!install.IsVisible && status.Text.Contains("Verifying"), status.Text);
+                    Capture(fresh, "verifying");
+                    WaitUntil(() => install.IsVisible, 120);
+                    Require(install.Content.ToString() == "Install" && install.IsEnabled &&
+                        status.Text == "Ready to install", status.Text);
+                    Require(!File.Exists(Path.Combine(Runtime.GameDir, "Bodycount.dll")) &&
+                        !Directory.Exists(Path.Combine(Runtime.AssetsDir, "disc")) &&
+                        !File.Exists(Path.Combine(Runtime.AssetsDir, ".bodycount-ready-v1.json")) &&
+                        !Directory.Exists(Path.Combine(Runtime.ContentDir, "disc")) &&
+                        !File.Exists(Path.Combine(Runtime.ContentDir, ".bodycount-ready-v1.json")),
+                        "Setup wrote game files before confirmation.");
+                    Capture(fresh, "ready-to-install");
+                    fresh.Window.Close();
+                    app.Shutdown();
+                    Console.WriteLine("Verified both sources and waited for installation confirmation.");
+                    return 0;
+                }
                 if (Array.IndexOf(args, "--title") >= 0)
                 {
                     var testWindow = new Launcher();

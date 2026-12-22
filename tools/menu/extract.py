@@ -2,21 +2,27 @@
 from hashlib import sha256
 from pathlib import Path
 import struct
+import sys
 from xml.etree import ElementTree
 
 TOOLS = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(TOOLS))  # Isolated launcher Python omits the script directory.
+from menu.lzss import decompress
+
 ROOT = TOOLS.parent
 if ROOT.name == 'payload' and ROOT.parent.name == 'support':
     # The portable launcher runs all three overlay tools in one private stage.
     ROOT = ROOT.parents[1]
     stage = Path.cwd()
-    if stage.parent != ROOT / 'assets' or not stage.name.startswith('.pc-'):
+    ASSETS = ROOT / 'assets/installed'
+    if stage.parent != ASSETS or not stage.name.startswith('.pc-'):
         raise ValueError('Use the Bodycount launcher to prepare PC files')
     LOCAL, PC = stage / 'local', stage / 'pc'
 else:
-    LOCAL, PC = TOOLS / 'menu/local', ROOT / 'assets/pc'
-DISC = ROOT / 'assets/disc/data_x360/NeFS'
-TU = ROOT / 'assets/update/nefs'
+    ASSETS = ROOT / 'assets'
+    LOCAL, PC = TOOLS / 'menu/local', ASSETS / 'pc'
+DISC = ASSETS / 'disc/data_x360/NeFS'
+TU = ASSETS / 'update/nefs'
 LANGUAGE = 'localisation/database/xbox360/language'
 
 
@@ -25,50 +31,6 @@ def segment(path, digest):
     if sha256(data).hexdigest() != digest:
         raise ValueError(f'Unsupported NeFS data in {path}')
     return data
-
-
-def decompress(data, start, end, *, language=False):
-    """NeFS LZSS restarts its 4096-byte dictionary every 128 KiB of output."""
-    result = bytearray()
-    target = None
-    while start < end:
-        ring = bytearray(b' ' * 4096)
-        cursor = 0xFEE
-        boundary = len(result) + 0x20000
-        while start < end and len(result) < boundary:
-            flags = data[start]
-            start += 1
-            for bit in range(8):
-                if start == end:
-                    break
-                if flags & (1 << bit):
-                    value = data[start]
-                    start += 1
-                    result.append(value)
-                    ring[cursor] = value
-                    cursor = (cursor + 1) & 4095
-                else:
-                    if start + 2 > end:
-                        raise ValueError('Truncated LZSS token')
-                    offset = data[start] | ((data[start + 1] & 240) << 4)
-                    length = (data[start + 1] & 15) + 3
-                    start += 2
-                    for i in range(length):
-                        value = ring[(offset + i) & 4095]
-                        result.append(value)
-                        ring[cursor] = value
-                        cursor = (cursor + 1) & 4095
-                if language and target is None and len(result) >= 8:
-                    target = struct.unpack_from('>I', result, 4)[0]
-                if len(result) == target or len(result) == boundary:
-                    break
-            if len(result) == target:
-                if start != end:
-                    raise ValueError('Unexpected trailing language data')
-                return bytes(result)
-    if language:
-        raise ValueError('Incomplete language file')
-    return bytes(result)
 
 
 def entries(data):

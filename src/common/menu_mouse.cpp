@@ -9,6 +9,7 @@
 #include "common/look.h"
 #include "common/bindings.h"
 #include "common/menu_mouse.h"
+#include "common/pad_activity.h"
 #include "common/prompts.h"
 #include "app/app.h"
 #include "core/input.h"
@@ -55,6 +56,7 @@ struct Pointer {
     Action focused = none, editing = none;
     uint32_t pending = 0;
     bool keys_page = false, refresh = false, invalid = false;
+    uint16_t stick = 0, swallow = 0;
 } mouse;
 
 struct MenuPoint {
@@ -323,7 +325,7 @@ void PollList(Pad& pad) {
     }
 }
 
-void BeginBinding(Action action) {
+void BeginBinding(Action action, bool from_pad = false) {
     mouse.editing = action;
     mouse.target = mouse.bindings[action].node;
     mouse.deadline = HostTicks() + 2500;
@@ -331,7 +333,31 @@ void BeginBinding(Action action) {
     mouse.index = -1;
     mouse.held = mouse.motion = mouse.click = mouse.invalid = false;
     mouse.refresh = true;
-    prompts::SetKeyboardMouse(true);
+    if (!from_pad) prompts::SetKeyboardMouse(true);
+}
+
+void ChangeColumn(uint32_t menu, int direction) {
+    // Use the live list positions. Audio and the last bindings column are shorter.
+    const auto current = R32(menu + 336);
+    if (!Heap(current, 28)) return;
+    const auto from = ReadRow(menu, current);
+    if (!from.count) return;
+    const auto end = menu + 0x11C;
+    auto node = R32(end + 4);
+    float closest = 1e9f;
+    for (int i = 0; i < 128 && node != end && Heap(node, 28); ++i, node = R32(node + 4)) {
+        const auto row = ReadRow(menu, node);
+        if (!row.count) continue;
+        float dx = (row.x - from.x) * direction;
+        if (std::abs(dx) < 8) continue;
+        if (dx < 0) dx += 1280;
+        const float distance = dx * 1024 + std::abs(row.y - from.y);
+        if (distance >= closest) continue;
+        closest = distance;
+        mouse.target = row.node;
+        mouse.index = -1;
+        mouse.deadline = HostTicks() + 450;
+    }
 }
 
 bool Capture(uint32_t msg, uintptr_t wp, intptr_t lp) {
@@ -350,6 +376,7 @@ bool Capture(uint32_t msg, uintptr_t wp, intptr_t lp) {
     default: return msg >= WM_MOUSEFIRST && msg <= WM_MOUSELAST;
     }
     if (!mouse.pending) {
+        prompts::SetKeyboardMouse(true);
         mouse.invalid = key != VK_ESCAPE && !bindings::Supported(key);
         mouse.refresh = true;
         if (!mouse.invalid) mouse.pending = key;
@@ -360,6 +387,16 @@ bool Capture(uint32_t msg, uintptr_t wp, intptr_t lp) {
 
 void Reset() { mouse = {}; }
 bool ChoosingKey() { return mouse.editing != none; }
+
+void CancelPointer() {
+    // Preserve the screen, binding editor and current guest selection.
+    mouse.motion = mouse.click = mouse.held = mouse.back = false;
+    mouse.target = mouse.drag = mouse.pulse = 0;
+    mouse.index = mouse.clickedRow = -1;
+    mouse.wheel = 0;
+    mouse.scrollFraction = 0;
+    mouse.release = mouse.next = mouse.deadline = mouse.wheelNext = 0;
+}
 
 bool PointerVisible() {
     if (mouse.tablet || mouse.cache) return true;
@@ -489,8 +526,12 @@ int ListHover(uint32_t box) {
 }
 
 bool Message(void* handle, uint32_t msg, uintptr_t wp, intptr_t lp) {
-    if (!mouse.screen && !mouse.tablet && !mouse.cache) return false;
+    // Windows can resend the last client position on cursor and focus changes.
+    static intptr_t lastPoint = -1;
     const bool press = msg == WM_LBUTTONDOWN || msg == WM_LBUTTONDBLCLK;
+    if (msg == WM_MOUSEMOVE && lastPoint == lp) return false;
+    if (msg == WM_MOUSEMOVE || press) lastPoint = lp;
+    if (!mouse.screen && !mouse.tablet && !mouse.cache) return false;
     if (ChoosingKey() && !press) return Capture(msg, wp, lp);
     if (msg == WM_KEYDOWN && (wp == VK_RETURN || wp == VK_SPACE) && mouse.focused != none) {
         if (!(lp & (1u << 30))) BeginBinding(mouse.focused);
@@ -501,6 +542,7 @@ bool Message(void* handle, uint32_t msg, uintptr_t wp, intptr_t lp) {
     else if (msg == WM_MOUSEWHEEL) {
         if (list && mouse.click) return true;
         const int delta = GET_WHEEL_DELTA_WPARAM(wp);
+        if (!delta) return true;
         if (list && mouse.wheel * delta < 0) {
             mouse.wheel = 0;
             mouse.wheelNext = 0;
@@ -511,6 +553,7 @@ bool Message(void* handle, uint32_t msg, uintptr_t wp, intptr_t lp) {
     } else if (msg == WM_LBUTTONUP) {
         mouse.drag = 0;
         mouse.held = false;
+        return true;
     } else if (msg == WM_MOUSEMOVE || press) {
         if (list && msg == WM_MOUSEMOVE &&
             (mouse.click || (mouse.multiplayer && mouse.target && mouse.index >= 0))) return true;
@@ -550,6 +593,9 @@ bool Message(void* handle, uint32_t msg, uintptr_t wp, intptr_t lp) {
 
 bool Poll(input::Pad& pad) {
     using namespace input;
+    static uint16_t previous = 0;
+    const auto pressed = pad.buttons & ~previous;
+    previous = pad.buttons;
     auto menu = Screen(&pad);
     auto hud = menu ? 0 : Hud();
     auto cache = WeaponCache(hud);
@@ -567,11 +613,35 @@ bool Poll(input::Pad& pad) {
     }
     // Only the bare title movie accepts Start anywhere. The autosave prompt can cover it.
     mouse.title = screen == "startMenu" && !R32(0x832D9F20);
+    // Apply one navigation path to native menus and lists. The tactical map
+    // keeps the original analog axes for panning.
+    if (menu || cache || (tablet && R32(tablet + 48) != 1)) {
+        const bool bothSticks = screen == "mainMenu" || screen == "pauseMenu";
+        if (bothSticks && prompts::KeyboardMouse()) {
+            // A held stick cannot scroll through the next mouse selection.
+            mouse.stick = 0;
+            pad.lx = pad.ly = pad.rx = pad.ry = 0;
+        } else {
+            NavigateMenu(pad, mouse.stick, bothSticks);
+        }
+    }
     if (tablet || cache || mouse.missions) {
         PollList(pad);
         return true;
     }
     if (!menu) return false;
+    const bool options = screen == "pcKeysMenu" || screen == "pauseKeysMenu" ||
+                         screen == "videoMenu" || screen == "pauseVideoMenu" ||
+                         screen == "audioMenu" || screen == "pauseAudioMenu";
+    if (options) {
+        mouse.swallow &= pad.buttons;
+        pad.buttons &= ~mouse.swallow;
+        if (!ChoosingKey() && R8(menu + 340) && !R32(0x832D9F20)) {
+            const int step = !!(pressed & kRightShoulder) - !!(pressed & kLeftShoulder);
+            if (step) ChangeColumn(menu, step);
+        }
+        pad.buttons &= ~(kLeftShoulder | kRightShoulder);
+    }
     auto name = reinterpret_cast<const char*>(kernel::HostPtr(menu + 8));
     if (!mouse.keys_page && (!std::strncmp(name, "pcKeysMenu", 16) || !std::strncmp(name, "pauseKeysMenu", 16))) {
         const auto sentinel = menu + 0x11C;
@@ -593,14 +663,24 @@ bool Poll(input::Pad& pad) {
         mouse.focused = none;
         const auto current = R32(menu + 336);
         for (unsigned i = 0; i < mouse.bindings.size(); ++i)
-            if (mouse.bindings[i].node == current) mouse.focused = Action(i);
+            if (current && mouse.bindings[i].node == current) mouse.focused = Action(i);
+        if (!ChoosingKey() && mouse.focused != none && R8(menu + 340) && !R32(0x832D9F20)) {
+            // Binding rows contain a label and a waiting state, not two choices.
+            pad.buttons &= ~(kDpadLeft | kDpadRight);
+            if (pressed & kA) {
+                mouse.swallow |= kA;
+                BeginBinding(mouse.focused, true);
+            }
+        }
         if (ChoosingKey()) {
             if (mouse.pending || (pad.buttons & kB)) {
+                mouse.swallow |= pad.buttons & kB;
                 if (mouse.pending && mouse.pending != VK_ESCAPE) bindings::Assign(mouse.editing, mouse.pending);
                 mouse.pending = 0;
                 mouse.editing = none;
                 mouse.refresh = true;
             }
+            pad = {.connected = pad.connected};
             return true;
         }
     }

@@ -2,6 +2,7 @@
 """Launch the native Vulkan port or prepare Bodycount and Title Update 1."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+import ctypes
 import fcntl
 import hashlib
 import json
@@ -20,7 +21,8 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 SETUP = [sys.executable, "-I", "-B", str(HERE / "setup.py")]
 PREFS = ROOT / "launcher.json"
-MARKER = ROOT / "assets/.bodycount-ready-v1.json"
+INSTALLED = ROOT / "assets/installed"
+MARKER = INSTALLED / ".bodycount-ready-v1.json"
 HOST = ROOT / "Bodycount"
 MODULE = ROOT / "Bodycount.so"
 
@@ -34,16 +36,43 @@ def read_json(path):
 
 
 def ready():
+    if MARKER.resolve() != MARKER:
+        return None
     record = read_json(MARKER)
     if (record.get("format") != 1 or record.get("title") != "434D0839"
             or record.get("image_sha1") != "21ca201478b7f1bc7701ce59c2d5b299fca2545c"
             or (ROOT / "support/.prepare-required").exists()):
         return None
-    for path in (HOST, MODULE, ROOT / "assets/disc/default.xex", ROOT / "assets/update/default.xex",
-                 ROOT / "assets/pc/gui/menus/in_game/pc_menus.xml"):
+    for path in (HOST, MODULE, INSTALLED / "disc/default.xex", INSTALLED / "update/default.xex",
+                 INSTALLED / "pc/gui/menus/in_game/pc_menus.xml"):
         if not path.is_file() or path.resolve() != path:
             return None
     return record
+
+
+def existing_files():
+    # A legacy or interrupted installation can be prepared without its ISO and TU1 package.
+    return all(any((base / kind / "default.xex").is_file() for base in (INSTALLED, INSTALLED.parent))
+               for kind in ("disc", "update"))
+
+
+def source_stamp(manual=()):
+    # Watch files as they finish copying, including changes inside a disc folder.
+    assets = ROOT / "assets"
+    paths = set(manual)
+    if assets.is_dir():
+        paths.update(p for p in assets.iterdir()
+                     if p.name.lower() not in ("installed", "disc", "update", "pc", MARKER.name))
+    entries = []
+    for path in paths:
+        if path.is_symlink():
+            continue
+        if path.is_dir():
+            path = path / "default.xex"
+        if path.is_file():
+            stat = path.stat()
+            entries.append((path, stat.st_ino, stat.st_size, stat.st_mtime_ns))
+    return tuple(sorted(entries))
 
 
 def launch():
@@ -55,6 +84,8 @@ def launch():
             raise ValueError("Bodycount or setup is already running.") from None
         record = ready()
         if not record:
+            if existing_files():
+                raise ValueError("Prepare the existing installation with Bodycount.sh --prepare.")
             raise ValueError("Prepare the game first with Bodycount.sh --prepare --game PATH --update PATH.")
         for key, path in (("host", HOST), ("module", MODULE)):
             digest = hashlib.sha256()
@@ -162,6 +193,85 @@ class TitleMovie:
         return self.frame
 
 
+def gamepad(window, pages, navigate, restore_cursor):
+    """Use FAudio's bundled SDL2 for controllers only. GTK owns the window."""
+    controllers = 0x2000  # SDL_INIT_GAMECONTROLLER
+    try:
+        sdl = ctypes.CDLL(str(ROOT / "lib/libSDL2-2.0.so.0"))
+        sdl.SDL_GameControllerOpen.restype = ctypes.c_void_p
+        sdl.SDL_GameControllerGetButton.restype = ctypes.c_uint8
+        sdl.SDL_GameControllerGetAxis.restype = ctypes.c_int16
+        if sdl.SDL_InitSubSystem(controllers) != 0:
+            return
+    except (OSError, AttributeError):
+        return
+    sdl.SDL_GameControllerEventState(0)
+    sdl.SDL_JoystickEventState(0)
+    # SDL_CONTROLLER_BUTTON_A, B, DPAD_UP, DOWN, LEFT, RIGHT
+    actions = ((0, Gdk.KEY_Return), (1, Gdk.KEY_Escape))
+    directions = ((11, Gdk.KEY_Up), (12, Gdk.KEY_Down), (13, Gdk.KEY_Left), (14, Gdk.KEY_Right))
+    pad, timer, previous = None, 0, None
+
+    def read(buttons):
+        return next((key for button, key in buttons if sdl.SDL_GameControllerGetButton(pad, button)), 0)
+
+    def release():
+        nonlocal pad
+        if pad:
+            sdl.SDL_GameControllerClose(pad)
+            pad = None
+            restore_cursor()
+
+    def poll():
+        nonlocal pad, timer, previous
+        sdl.SDL_GameControllerUpdate()
+        if pad and not sdl.SDL_GameControllerGetAttached(pad):
+            release()
+        if not pad:
+            previous = None
+            for index in range(sdl.SDL_NumJoysticks()):
+                if sdl.SDL_IsGameController(index):
+                    pad = ctypes.c_void_p(sdl.SDL_GameControllerOpen(index))
+                    if pad:
+                        break
+        timer = GLib.timeout_add(25 if pad else 500, poll)
+        if pad:
+            action, direction = read(actions), read(directions)
+            if not direction:
+                x, y = (sdl.SDL_GameControllerGetAxis(pad, axis) for axis in (0, 1))
+                if max(abs(x), abs(y)) > (10000 if previous and previous[1] else 18000):
+                    if abs(y) >= abs(x):
+                        direction = Gdk.KEY_Down if y > 0 else Gdk.KEY_Up
+                    else:
+                        direction = Gdk.KEY_Right if x > 0 else Gdk.KEY_Left
+            # A/B work while steering. Releasing them must not repeat the held direction.
+            old = previous
+            previous = action, direction
+            if old and action and not old[0]:
+                navigate(action, True)
+            elif old and not action and direction and not old[1]:
+                navigate(direction, True)
+        return False
+
+    def stop(*_):
+        nonlocal timer
+        if timer:
+            GLib.source_remove(timer)
+            timer = 0
+        release()
+
+    def sync(*_):
+        stop()
+        if window.has_toplevel_focus() and pages.is_sensitive():
+            poll()
+
+    window.connect("notify::has-toplevel-focus", sync)
+    pages.connect("notify::sensitive", sync)
+    window.connect("destroy", stop)
+    window.connect("destroy", lambda *_: sdl.SDL_QuitSubSystem(controllers))
+    sync()
+
+
 CSS = b"""
 window, #body { background: #031324; }
 label { color: #e5f6ff; font: 15px Sans; }
@@ -173,13 +283,15 @@ label { color: #e5f6ff; font: 15px Sans; }
 #hint { color: #bad6e7; font-size: 14px; }
 #preference { background: #0a2848; border: 1px solid #18446d; padding: 11px 16px; }
 #footer { background: #071e37; border-top: 1px solid #25648b; padding: 10px 22px; }
-button { background: linear-gradient(#103d78, #07244f); color: #e4f6ff; border: 1px solid #337bbc;
+button, #body.keys button { background: linear-gradient(#103d78, #07244f); color: #e4f6ff; border-color: #337bbc; }
+button { border-style: solid; border-width: 1px;
          border-radius: 3px; padding: 8px 17px; text-shadow: none; box-shadow: none; }
 button label { color: inherit; font-weight: bold; }
 #home button { border-radius: 3px 26px 26px 3px; padding: 12px 27px; }
 #home button label { font: bold 18px Sans; }
-button#primary, button:hover { background: linear-gradient(#ffcf40, #ffa40e); color: #472000; border-color: #ffe294; }
-button:focus { outline: 2px solid #a2f2ff; outline-offset: 3px; }
+button#primary, button:hover, #body.keys button:focus { background: linear-gradient(#ffcf40, #ffa40e);
+         color: #472000; border-color: #ffe294; }
+button:focus, checkbutton:focus { outline: 2px solid #a2f2ff; outline-offset: 3px; }
 button:disabled { opacity: .45; }
 progressbar text { color: #c2f3ff; }
 progressbar trough { background: #092545; min-height: 6px; }
@@ -202,8 +314,39 @@ def show(window):
     def box(vertical=False, space=10):
         return Gtk.Box(orientation=Gtk.Orientation.VERTICAL if vertical else Gtk.Orientation.HORIZONTAL, spacing=space)
 
+    pointer = window.get_display().get_default_seat().get_pointer()
+    position = pointer.get_position()[1:] if pointer else None
+    blank = Gdk.Cursor.new_for_display(window.get_display(), Gdk.CursorType.BLANK_CURSOR)
+    hidden = False
+
+    def controller_cursor(hide=False):
+        nonlocal hidden
+        if hidden != hide and window.get_window():
+            window.get_window().set_cursor(blank if hide else None)
+            hidden = hide
+
+    def point(widget, event):
+        nonlocal position
+        # GTK may send a crossing or motion event under a stationary pointer.
+        location = event.x_root, event.y_root
+        if location == position and event.type not in (Gdk.EventType.BUTTON_PRESS, Gdk.EventType.SCROLL):
+            return
+        position = location
+        controller_cursor()
+        layout.get_style_context().remove_class("keys")
+        window.set_focus_visible(False)
+        if isinstance(widget, Gtk.Button) and widget != window.get_focus():
+            widget.grab_focus()
+
+    def follow_pointer(widget):
+        widget.add_events(Gdk.EventMask.POINTER_MOTION_MASK)
+        widget.connect("enter-notify-event", point)
+        widget.connect("motion-notify-event", point)
+        widget.connect("button-press-event", point)
+
     def button(title, callback, primary=False):
         widget = Gtk.Button(label=title)
+        follow_pointer(widget)
         if primary:
             widget.set_name("primary")
         widget.connect("clicked", lambda _: callback())
@@ -230,6 +373,10 @@ def show(window):
     prefs = read_json(PREFS)
     movie = TitleMovie()
     selected = {}
+    detected = {}
+    checking = False
+    monitor = None
+    checked_stamp = None
     job = None
     cancel = None
     closing = False
@@ -238,16 +385,59 @@ def show(window):
         status.set_text(text)
         status.set_tooltip_text(text)
 
+    def source(kind):
+        return selected.get(kind) or (detected[kind][0] if kind in detected else None)
+
+    def verified():
+        return all(kind in detected and detected[kind][0] for kind in sources)
+
     def refresh():
         prepared = bool(ready())
-        play.set_label("PLAY" if prepared else "INSTALL")
-        message("Ready to play    /    Vulkan" if prepared else "Select your Bodycount disc and Title Update 1.")
+        existing = existing_files()
+        play.set_label("PLAY" if prepared else "PREPARE" if existing else "INSTALL")
+        if pages.get_visible_child_name() != "files":
+            if prepared:
+                message("Ready to play    /    Vulkan")
+            elif existing:
+                message("Select Prepare to update your existing game files.")
+            else:
+                message("Select Install to verify the game and Title Update 1.")
+            return
+        note.set_text("Setup keeps the installed game in assets/installed and builds Vulkan shaders locally."
+                      if existing else "Place the disc and update in assets for automatic verification. "
+                      "Setup builds Vulkan shaders locally.")
+        prepare.set_label("Prepare game" if existing else "Install")
+        prepare.set_visible(not checking and (existing or verified()))
+        verify.set_visible(prepared)
+        if existing:
+            headline.set_text("GAME FILES")
+            message("Verify your installation or prepare the game again." if prepared else
+                    "Prepare the installed game files to continue.")
+        elif checking:
+            headline.set_text("VERIFYING GAME AND TITLE UPDATE 1")
+            message("Checking the Bodycount disc and Title Update 1…")
+        elif verified():
+            headline.set_text("READY TO INSTALL")
+            message("Game and Title Update 1 verified. Select Install to continue.")
+        else:
+            headline.set_text("GAME FILES")
+            message("    /    ".join(text for _, text in detected.values()))
+
+    def stop_scan():
+        nonlocal monitor, checking
+        if monitor:
+            monitor.set()
+            monitor = None
+        checking = False
 
     def switch(name):
+        stop_scan()
         pages.set_visible_child_name(name)
         if name == "home":
             refresh()
             play.grab_focus()
+        elif name == "files":
+            verify_sources()
 
     def finish(code, error):
         nonlocal job, cancel
@@ -268,7 +458,10 @@ def show(window):
             message(f"Bodycount exited with code {code}.")
         elif pages.get_visible_child_name() == "files":
             progress.set_fraction(1)
-            choose_sources()
+            detected.clear()
+            selected.clear()
+            movie.search()
+            switch("home")
             message("Ready to play. The game files passed verification.")
 
     def start():
@@ -325,13 +518,14 @@ def show(window):
         group = box(True, 14)
         group.set_border_width(27)
         header = box()
-        header.add(label(heading, "heading"))
+        heading_label = label(heading, "heading")
+        header.add(heading_label)
         header.pack_end(button("Back", lambda: switch("home")), False, False, 0)
         group.add(header)
         pages.add_named(group, name)
-        return group
+        return group, heading_label
 
-    settings = panel("settings", "LAUNCHER SETTINGS")
+    settings, _ = panel("settings", "LAUNCHER SETTINGS")
     def changed(toggle, key):
         prefs[key] = toggle.get_active()
         try:
@@ -349,6 +543,7 @@ def show(window):
         ("skip_intro", "Skip intro", "Skip the opening logo and Press Start. Story cutscenes still play."),
     ):
         toggle = Gtk.CheckButton(label=caption)
+        follow_pointer(toggle)
         toggle.set_active(prefs.get(key, key == "minimize") is True)
         toggle.connect("toggled", changed, key)
         row = box(True, 4)
@@ -360,27 +555,95 @@ def show(window):
         row.add(info)
         settings.add(row)
 
-    files = panel("files", "GAME FILES")
+    files, headline = panel("files", "GAME FILES")
     sources = {}
+    hints = {"game": "Bodycount ISO or extracted disc folder", "update": "Title Update 1 ZIP or raw update"}
+
+    def show_sources():
+        for kind, widget in sources.items():
+            path = source(kind)
+            hint = detected[kind][1] if kind in detected else hints[kind]
+            if path:
+                hint = f"{hint}    /    {path.name}"
+            widget.set_text(hint)
+            widget.set_tooltip_text(str(path) if path else hint)
+        if not checking or source("game"):
+            movie.search(source("game"))
+        refresh()
+
     def choose_sources():
         selected.clear()
-        movie.search()
-        sources["game"].set_text("Bodycount ISO or extracted disc folder")
-        sources["update"].set_text("Title Update 1 ZIP or raw update")
-        for source in sources.values():
-            source.set_tooltip_text(None)
+        verify_sources()
+
+    def scanned(done, result, stamp=None):
+        nonlocal checking, checked_stamp
+        if done is not monitor or job:
+            return
+        checking = result is None
+        checked_stamp = stamp
+        detected.clear()
+        detected.update(result or {})
+        progress.set_fraction(1 if verified() else 0)
+        show_sources()
+        if verified():
+            prepare.grab_focus()
+
+    def scan_progress(done, percent, text):
+        if done is monitor and checking:
+            progress.set_fraction(percent / 100)
+            message(text)
+
+    def watch_sources(done, choices):
+        # Verification can read the entire ISO. Keep it off the GTK event loop
+        # and never display results for files that changed during the scan.
+        last = None
+
+        def report(percent, text):
+            nonlocal last
+            if done.is_set():
+                raise InterruptedError
+            if last != (percent, text):
+                last = percent, text
+                GLib.idle_add(scan_progress, done, percent, text)
+
+        previous = None
+        while not done.is_set():
+            if job:
+                done.wait(1)
+                continue
+            try:
+                stamp = source_stamp(choices.values())
+                if stamp != previous:
+                    if previous is not None:
+                        GLib.idle_add(scanned, done, None)
+                    previous = None
+                    from setup_backend import detect_sources
+                    result = detect_sources(choices.get("game"), choices.get("update"), report)
+                    if not done.is_set() and stamp == source_stamp(choices.values()):
+                        previous = stamp
+                        GLib.idle_add(scanned, done, result, stamp)
+            except (ImportError, OSError, RuntimeError, ValueError) as error:
+                GLib.idle_add(scanned, done, {"game": (None, str(error)), "update": (None, "Choose an update")})
+            done.wait(1)
+
+    def verify_sources():
+        nonlocal monitor
+        stop_scan()
+        if existing_files():
+            scanned(None, {"game": (None, "Installed Bodycount disc"), "update": (None, "Installed Title Update 1")})
+            prepare.grab_focus()
+            return
+        monitor = threading.Event()
+        scanned(monitor, None)
+        threading.Thread(target=watch_sources, args=(monitor, selected.copy()), daemon=True).start()
 
     def pick(kind, directory=False):
         action = Gtk.FileChooserAction.SELECT_FOLDER if directory else Gtk.FileChooserAction.OPEN
         chooser = Gtk.FileChooserNative.new("Choose game files", window, action, "Choose", "Cancel")
         try:
             if chooser.run() == Gtk.ResponseType.ACCEPT and chooser.get_filename():
-                path = chooser.get_filename()
-                selected[kind] = path
-                if kind == "game":
-                    movie.search(path)
-                sources[kind].set_text(Path(path).name)
-                sources[kind].set_tooltip_text(path)
+                selected[kind] = Path(chooser.get_filename())
+                verify_sources()
         finally:
             chooser.destroy()
 
@@ -395,8 +658,7 @@ def show(window):
         else:
             row.add(button("Choose update", lambda: pick("update")))
         files.add(row)
-    choose_sources()
-    note = label("Leave sources blank to reuse installed files. Verification checks the current installation.", "hint")
+    note = label("", "hint")
     note.set_xalign(0)
     files.add(note)
     progress = Gtk.ProgressBar()
@@ -405,18 +667,28 @@ def show(window):
 
     def setup(check):
         nonlocal job, cancel
+        if job or checking:
+            return
         try:
+            if not existing_files() and (not verified() or source_stamp(selected.values()) != checked_stamp):
+                verify_sources()
+                return
             cancel = tempfile.TemporaryDirectory()
             args = [*SETUP, "--check" if check else "--prepare", "--cancel-file", cancel.name + "/cancel"]
             if not check:
-                for name, value in selected.items():
-                    args.extend(("--" + name, value))
+                for name in sources:
+                    value = source(name)
+                    if value:
+                        args.extend(("--" + name, value))
             job = subprocess.Popen(args, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                    encoding="utf-8", errors="replace", env=dict(os.environ, RECOMPLAUNCHER="0"))
         except OSError as error:
             finish(1, str(error))
             return
         pages.set_sensitive(False)
+        headline.set_text("VERIFYING INSTALLATION" if check else "PREPARING GAME")
+        prepare.hide()
+        verify.hide()
         progress.set_fraction(0)
         stop.show()
         stop.set_sensitive(True)
@@ -448,8 +720,10 @@ def show(window):
     footer.add(stop)
     controls = box()
     controls.add(button("Reset sources", choose_sources))
-    controls.pack_end(button("Prepare game", lambda: setup(False), True), False, False, 0)
-    controls.pack_end(button("Verify files", lambda: setup(True)), False, False, 0)
+    prepare = button("Install", lambda: setup(False), True)
+    verify = button("Verify files", lambda: setup(True))
+    controls.pack_end(prepare, False, False, 0)
+    controls.pack_end(verify, False, False, 0)
     files.add(controls)
 
     def close(*_):
@@ -460,11 +734,47 @@ def show(window):
             return True
         return False
 
-    def key_press(_, event):
-        if event.keyval == Gdk.KEY_Escape and not job:
-            switch("home")
+    last = None
+    held = set()
+    confirm = (Gdk.KEY_Return, Gdk.KEY_KP_Enter, Gdk.KEY_space)
+
+    def navigate(key, pad=False):
+        nonlocal last
+        if key in confirm:
+            key = Gdk.KEY_Return
+        if key not in (Gdk.KEY_Return, Gdk.KEY_Escape, Gdk.KEY_Left, Gdk.KEY_Up, Gdk.KEY_Right, Gdk.KEY_Down):
+            return False
+        if pad:
+            controller_cursor(True)
+        # Steam Input may emit a keyboard binding for the same physical press.
+        now = time.monotonic()
+        if last and last[:2] == (key, not pad) and now - last[2] < .12:
             return True
-        return False
+        last = key, pad, now
+        layout.get_style_context().add_class("keys")
+        window.set_focus_visible(True)
+        focus = window.get_focus()
+        if key == Gdk.KEY_Escape:
+            switch("home")
+        elif key == Gdk.KEY_Return:
+            if isinstance(focus, Gtk.Button) and focus.is_sensitive() and focus.get_mapped():
+                focus.clicked()
+        else:
+            backward = key in (Gdk.KEY_Left, Gdk.KEY_Up)
+            way = Gtk.DirectionType.TAB_BACKWARD if backward else Gtk.DirectionType.TAB_FORWARD
+            if not pages.child_focus(way):
+                window.set_focus(None)
+                pages.child_focus(way)
+        return True
+
+    def key_press(_, event):
+        if job or event.state & Gtk.accelerator_get_default_mod_mask():
+            return False
+        if event.keyval in confirm:
+            if event.keyval in held:
+                return True
+            held.add(event.keyval)
+        return navigate(event.keyval)
 
     try:
         art = backdrop()
@@ -498,21 +808,29 @@ def show(window):
         return True
 
     def focus(*_):
-        if window.is_active() and not job:
-            movie.search(selected.get("game"))
+        if window.is_active() and not job and not checking:
+            movie.search(source("game"))
 
     window.connect("delete-event", close)
     window.connect("destroy", lambda *_: Gtk.main_quit())
+    window.add_events(Gdk.EventMask.SCROLL_MASK | Gdk.EventMask.BUTTON_PRESS_MASK)
+    follow_pointer(window)
+    window.connect("scroll-event", point)
     window.connect("key-press-event", key_press)
+    window.connect("key-release-event", lambda _, event: held.discard(event.keyval))
+    window.connect("focus-out-event", lambda *_: held.clear())
     window.connect("notify::is-active", focus)
     paint(True)
     window.show_all()
     stop.hide()
     switch("home")
+    gamepad(window, pages, navigate, controller_cursor)
+    movie.search()
     timer = GLib.timeout_add(40, paint)
     try:
         Gtk.main()
     finally:
+        stop_scan()
         GLib.source_remove(timer)
         movie.close()
     return 0
