@@ -1,0 +1,124 @@
+# Bodycount TU1, media 41DAC51E. XDK 20500 uses the adjacent 20764 layout with local overrides.
+includes = ["graphics.toml", "audio.toml", "look.toml", "fps.toml", "speed.toml", "particles.toml", "ragdoll.toml", "mission_select.toml"]
+
+[xex]
+path = "assets/update/default.xex"
+title = 0x434D0839
+entry = 0x82304E28
+xdk = 20764
+out = "generated/game"
+partitions = 128
+code_sections = [".text", "BINK", "RADCODE"]
+library = "Bodycount.dll"
+
+# This XDK keeps the shader containers on the objects read at draw time.
+[symbols]
+D3DDevice_CreateVertexShader = 0
+D3DDevice_CreatePixelShader = 0
+
+# TU1 unsigned halfword tables. Each entry is relative to the indicated code address.
+# 82848254 bounds r9 to 0..14, table 8208A9A8, base 82847F68.
+[[switch]]
+at = 0x828482DC
+targets = [0x82848320, 0x82848328, 0x82848330, 0x82848338, 0x82848340, 0x82848348, 0x82848350, 0x82848358, 0x82848360, 0x82848368, 0x82848370, 0x8284837C, 0x82848384, 0x8284838C, 0x82848394]
+
+# 828EABC0 extracts four bits into r29, table 820B0CA8, base 828EA9F4.
+[[switch]]
+at = 0x828EAEFC
+targets = [0x828EA9F4, 0x828EAF00]
+
+# 82981BD0 bounds r11 to 0..34, table 820B1990, base 82981C04.
+[[switch]]
+at = 0x82981C00
+targets = [0x82981C04, 0x82981C14, 0x82981C24, 0x82981C5C, 0x82981C74, 0x82981C98, 0x82981CCC, 0x82981CE8, 0x82981D0C, 0x82981F6C, 0x82981FE4, 0x8298A100]
+
+# Command-buffer patch types 0..8 (822E8004..822E8094), then the zero entry.
+# The 6-bit field includes control tags. Reading 64 bytes at 82108D00 crosses into
+# a different table and invents a branch into padding past the 822E8368 return.
+[[switch]]
+at = 0x822E81F8
+targets = [0x822E8280, 0x822E828C, 0x822E8298, 0x822E82A4, 0x822E82B0, 0x822E82BC, 0x822E82C8, 0x822E82D4, 0x822E82E4, 0x822E81FC]
+
+# Both TU1 callers allocate (slots + 2) * 308 but pass sizeof(pointer)
+# to XEnumerate. Use the byte count returned by XContentCreateEnumerator.
+[[hook]]
+at = 0x8241D8EC
+after = true
+call = "BodycountSaveListSize"
+regs = ["r1", "r5"]
+
+[[hook]]
+at = 0x8243991C
+after = true
+call = "BodycountSaveLookupSize"
+regs = ["r1", "r5"]
+
+# TU1 compares the saved ammo descriptor with the equipped weapon's descriptor.
+[[hook]]
+at = 0x82D0DD34
+call = "BodycountSavedAmmo"
+regs = ["r8", "r9", "r11"]
+
+# TU1 82D29508 combines pad press and hold before the local action gate.
+[[hook]]
+at = 0x82D295A0
+call = "BodycountKeyboardAction"
+regs = ["r9", "r27", "r31"]
+
+# DropInteractor has finished applying all three PlayerTemplate offsets.
+[[hook]]
+at = 0x82AD9C88
+call = "BodycountPickupTargets"
+regs = ["r28", "r27", "r26"]
+
+# TU1 native option lists. Restore before resolving the entry and save on LIChange.
+[[hook]]
+at = 0x82D7C914
+call = "BodycountListOpen"
+regs = ["r31"]
+
+[[hook]]
+at = 0x82D7CB34
+call = "BodycountListChange"
+regs = ["r31"]
+
+# On an idle directional input pass, use TU1's focus-by-name routine for
+# the hovered button. The hook calls guest code and needs the full context.
+[[hook]]
+at = 0x82D74B1C
+call = "BodycountMenuHover"
+
+# TU1 dispatches Select (event 4) with the active menu and focused element name.
+[[hook]]
+at = 0x82D72E74
+call = "BodycountQuitDesktop"
+regs = ["r3", "r5"]
+
+# Native scroll box selection after clearing the old highlight.
+[[hook]]
+at = 0x82D6B71C
+call = "BodycountListHover"
+regs = ["r31", "r27", "r26"]
+
+# Confirm a clicked mission at the native arcadeLevels Select check.
+[[hook]]
+at = 0x82D6DCF8
+call = "BodycountMissionClick"
+regs = ["r31", "r3"]
+
+# Feed a weapon-row click into TU1's Primary check after the list updates.
+[[hook]]
+at = 0x82D3C464
+call = "BodycountCachePrimary"
+regs = ["r27", "r30", "r3"]
+
+# Upper and lower clip edges, before TU1 truncates the scroll step to pixels.
+[[hook]]
+at = 0x82D5F164
+call = "BodycountListScroll"
+regs = ["r31", "f31", "f11", "f10"]
+
+[[hook]]
+at = 0x82D5F19C
+call = "BodycountListScroll"
+regs = ["r31", "f31", "f11", "f10"]

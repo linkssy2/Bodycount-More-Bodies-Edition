@@ -1,0 +1,7 @@
+include("${CMAKE_CURRENT_LIST_DIR}/../../third_party/rexliveless/CMakeLists.txt")
+add_library(bodycount_guide STATIC "${CMAKE_CURRENT_LIST_DIR}/guide.cpp")
+target_include_directories(bodycount_guide PRIVATE "${XEX_SDK_DIR}/runtime" "${imgui_SOURCE_DIR}")
+target_compile_definitions(bodycount_guide PRIVATE UNICODE _UNICODE _CRT_SECURE_NO_WARNINGS)
+target_compile_options(bodycount_guide PRIVATE -fno-strict-aliasing)
+rexglue_guide_attach(bodycount_guide)
+target_link_libraries(Bodycount PRIVATE bodycount_guide)

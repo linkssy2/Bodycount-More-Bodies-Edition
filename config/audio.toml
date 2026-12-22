@@ -1,0 +1,26 @@
+[symbols]
+# TU1 neSound_Initialise at 82759B9C calls the 82A0B1C8 tail stub.
+XAudio2Create = 0x82A0B0C0
+
+# After the sound producer finishes, before waiting for the mixer to consume it.
+[[hook]]
+at = 0x82B557D8
+call = "BodycountWakeMixer"
+regs = []
+
+# TU1 streamed dialogue and music. The normal and flushed drain states
+# both check GetState before detaching the OnBufferEnd owner.
+[[hook]]
+at = 0x82B74364
+call = "BodycountStreamDrain"
+regs = ["r3", "r31"]
+
+[[hook]]
+at = 0x82B743FC
+call = "BodycountStreamDrain"
+regs = ["r3", "r31"]
+
+# SubmitSourceBuffer returned. The guest discards its HRESULT here.
+[[hook]]
+at = 0x82B52ECC
+call = "BodycountStreamSubmit"

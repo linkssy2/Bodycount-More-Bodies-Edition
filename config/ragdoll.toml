@@ -1,0 +1,38 @@
+# TU1 computes character velocity from the animation's root translation.
+[[hook]]
+at = 0x82BABFE0
+call = "BodycountRootMotionLength"
+regs = ["v61"]
+
+# Angle between normalized directions, before taking the absolute dot.
+[[hook]]
+at = 0x82C68268
+call = "BodycountDirectionCosine"
+regs = ["v46"]
+
+# TU1 updates every ragdoll synchronously from this manager.
+[[hook]]
+at = 0x82B4AA90
+call = "BodycountRagdollTime"
+regs = ["f1"]
+
+# Keep the sleep decision and unit increments on 30 Hz ticks.
+[[hook]]
+at = 0x82B39778
+call = "BodycountRagdollSample"
+regs = ["r11"]
+
+[[hook]]
+at = 0x82B397AC
+call = "BodycountRagdollMotion"
+regs = ["r11"]
+
+[[hook]]
+at = 0x82B4A32C
+call = "BodycountRagdollLifetime"
+regs = ["r11"]
+
+[[hook]]
+at = 0x82B4A46C
+call = "BodycountRagdollDelay"
+regs = ["r11"]

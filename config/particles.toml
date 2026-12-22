@@ -1,0 +1,11 @@
+# TU1 parametric particles. Both paths have computed the force but still
+# apply one fixed 30 Hz Verlet step. Lifetime and spin already use seconds.
+[[hook]]
+at = 0x8229AD84
+call = "BodycountParticleJob"
+regs = ["v1", "v9", "v10", "v11", "v124", "v126"]
+
+[[hook]]
+at = 0x8229A74C
+call = "BodycountParticleInline"
+regs = ["r30", "f30", "v0", "v51", "v52", "v59"]

@@ -1,0 +1,131 @@
+# 8268C3F8 has just finished copying a camera into its culling descriptor.
+[[hook]]
+at = 0x8268C4A4
+call = "BodycountViewDistance"
+regs = ["r3"]
+
+# Scripted cameras can cross the tops of ground-level visibility zones.
+# TU1 uses a zone count for direct culling and a terminated list for jobs.
+[[hook]]
+at = 0x8269E744
+call = "BodycountScriptedZones"
+regs = ["r25"]
+
+[[hook]]
+at = 0x8269E93C
+call = "BodycountScriptedZoneList"
+regs = ["r30"]
+
+# Static objects compare projected size after checking the mesh has LODs.
+[[hook]]
+at = 0x82DC0594
+call = "BodycountMeshDetail"
+regs = ["f1"]
+
+# Skinned meshes make the same comparison against a per-part table.
+[[hook]]
+at = 0x82DBDF18
+call = "BodycountMeshDetail"
+regs = ["f1"]
+
+# TU1 compares the scene query against the projected area in 1024x720 pixels.
+[[hook]]
+at = 0x82DB4914
+call = "BodycountFlareCoverage"
+regs = ["r1", "f12"]
+
+# Sunlight cascade camera. f2 sets the far plane and f3 controls the XY fit precision.
+[[hook]]
+at = 0x82DA2594
+call = "BodycountShadowDistance"
+regs = ["r28", "r8", "f2", "f3"]
+
+# The flare visibility filter loads its per-frame history weight into v63.
+[[hook]]
+at = 0x82DB4BE4
+call = "BodycountFlareHistory"
+regs = ["v63"]
+
+# Bodycount TU1. The local input pass selects whether it can read look
+# controls before dispatching to its aim component at input + 0x100.
+[[hook]]
+at = 0x82D2FF04
+call = "BodycountLookInput"
+regs = ["r27", "r28", "f30"]
+
+# r4 points at a temporary vector of radians for this tick. The game
+# integrates the result at 82B65960, including the stance pitch limits.
+[[hook]]
+at = 0x82B7D21C
+call = "BodycountLookAngles"
+regs = ["r3", "r4"]
+
+# 82CB4AF4 subtracts the normalized physical heading from the target yaw.
+# Correct the signed turn before converting it to angular velocity.
+[[hook]]
+at = 0x82CB4AF8
+call = "BodycountYawDelta"
+regs = ["f12", "f31", "r3"]
+
+# Translation has finished at 82624D98. f1 here scales only the angular step.
+[[hook]]
+at = 0x82624DCC
+call = "BodycountYawStep"
+regs = ["r30", "f1", "f8"]
+
+# TU1 adds one 30 Hz stride increment per camera update.
+[[hook]]
+at = 0x82B7E514
+call = "BodycountBobStep"
+regs = ["f9"]
+
+# PlayerCam's final vertical radians before 826E76D8. The aspect setter
+# at 826E7740 needs the full guest context on a change.
+[[hook]]
+at = 0x82B686EC
+call = "BodycountFieldOfView"
+
+# The local gun's main and optional secondary flashes share this emitter.
+[[hook]]
+at = 0x82C58684
+call = "BodycountMuzzleSource"
+regs = ["r31", "r5"]
+
+# The sprite and mesh particle batches load the attached emitter's translation.
+[[hook]]
+at = 0x82B37404
+call = "BodycountMuzzleSprite"
+regs = ["r8", "v40"]
+
+[[hook]]
+at = 0x82B329EC
+call = "BodycountMuzzleMesh"
+regs = ["r11", "v0"]
+
+# TU1 writes AimDownAngle in native HUD pixels to crosshair.verticalOffset.
+[[hook]]
+at = 0x82B89FB8
+call = "BodycountReticleOffset"
+regs = ["f0"]
+
+# TU1 rotates GUI composites and their children in the active camera's
+# aspect space. Keep the two local matrix pairs in native HUD coordinates.
+[[hook]]
+at = 0x82D55D08
+call = "BodycountHudRotationIn"
+regs = ["v59"]
+
+[[hook]]
+at = 0x82D55E98
+call = "BodycountHudRotationOut"
+regs = ["v40"]
+
+[[hook]]
+at = 0x82D5624C
+call = "BodycountHudRotationIn"
+regs = ["v59"]
+
+[[hook]]
+at = 0x82D563C8
+call = "BodycountHudChildRotationOut"
+regs = ["v43"]

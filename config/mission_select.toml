@@ -1,0 +1,5 @@
+# TU1 Bodycount Mode, after the profile scan and before the row loop.
+[[hook]]
+at = 0x82D77310
+call = "BodycountMissionSelect"
+regs = ["r6", "r22"]

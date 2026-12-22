@@ -1,0 +1,56 @@
+# Bodycount TU1, XDK 20500 D3D9LTCG. See tools/graphics/verify.py.
+[symbols]
+D3D_CreateHardwareThreads        = 0x822ED028
+D3D_InterruptHandler             = 0x822E4150
+D3D_MakeSpace                    = 0x822E3968
+D3D_WaitForGpu                   = 0x822DA520
+# 824AC1C0 starts recording, 824AC41C checks space before End, 824ABA60 submits.
+D3DDevice_BeginCommandBuffer     = 0x822E6820
+D3DDevice_QueryBufferSpace       = 0x822E71B0
+D3DDevice_RunCommandBuffer       = 0x822E7588
+D3DDevice_BeginTiling            = 0x822FCFC0
+D3DDevice_BeginVertices          = 0x822DE6A8
+D3DDevice_BeginIndexedVertices   = 0x822DEBB8
+D3DDevice_ClearF                 = 0x822DE4F8
+D3DDevice_DrawIndexedVertices    = 0x822DF5C0
+D3DDevice_DrawVertices           = 0x822DF1A8
+# 822DEB68 takes (device, count, data) and calls BeginVertices with fixed primitive and stride.
+D3DDevice_DrawVerticesUP         = 0
+D3DDevice_DrawIndexedVerticesUP  = 0x822DF108
+D3DDevice_EndTiling              = 0x822FD338
+# Both direct callers and the public wrapper at 822D13B8 reach this entry.
+D3DDevice_Resolve                = 0x822D02F0
+D3DDevice_SetPredication         = 0x822FCE50
+D3DDevice_SetViewport            = 0x822CDBC8
+D3DDevice_Swap                   = 0x822E1860
+D3DQuery_GetData                 = 0x822C58E0
+D3DQuery_Issue                   = 0x822C5630
+
+[layout]
+# Fields that differ from the 20764 SDK layout.
+Device_VertexDeclaration = 0x2F58
+Device_IndexBuffer = 0x318C
+Device_RenderTargets = 0x3190
+Device_DepthStencil = 0x31A0
+Device_StreamStrides = 0x31E8
+Device_PixelShader = 0x328C
+Device_VertexShader = 0x3290
+Device_VerticesEnd = 0x3594
+Device_CommandBuffer = 0x35E0
+Device_RingBase = 0x3B4C
+Device_RingEnd = 0x3B50
+Device_RingSegment = 0x3B54
+Device_RingSegmentStart = 0x3B64
+Device_VblankCallback = 0x41B4
+Device_VblankCount = 0x41B8
+Device_Swaps = 0x41D0
+Device_FlipQueue = 0x41D4
+Device_VblankLock = 0x4260
+# 822E0940 releases the lock without setting an event.
+Device_VblankEvent = 0xFFFFFFFF
+Device_CreateFlags = 0x5EC8
+Device_TileCount = 0x32C4
+Device_TileRects = 0x32C8
+Device_TileRectsAligned = 0x33B8
+Device_TilingTargets = 0x32AC
+Device_TilingExtent = 0x3474

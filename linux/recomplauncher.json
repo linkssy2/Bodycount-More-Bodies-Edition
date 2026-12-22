@@ -1,0 +1,93 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "Bodycount: More Bodies Edition",
+  "inputs": [
+    {
+      "id": "game",
+      "role": "game",
+      "label": "Bodycount for Xbox 360",
+      "help": "Choose your ISO or the complete extracted disc folder containing default.xex.",
+      "formats": [
+        { "type": "file", "extensions": ["iso"] },
+        { "type": "folder" }
+      ],
+      "check": { "ids": ["434D0839"], "file": "default.xex", "xdvdfs": "default.xex" }
+    },
+    {
+      "id": "update",
+      "role": "update",
+      "label": "Title Update 1",
+      "help": "Choose the ZIP or raw title update for media ID 41DAC51E. Setup verifies its SHA-256.",
+      "formats": [{ "type": "file" }]
+    }
+  ],
+  "start": {
+    "program": ["linux/recomplauncher.sh"],
+    "args": ["launch"]
+  },
+  "prepare": {
+    "program": ["linux/recomplauncher.sh"],
+    "args": ["prepare", "--game={input:game}", "--update={input:update}"],
+    "label": "Verify Bodycount, apply Title Update 1 and prepare PC files",
+    "keeps_copy": true,
+    "done": [
+      "{install}/assets/.bodycount-ready-v1.json",
+      "{install}/assets/disc/default.xex",
+      "{install}/assets/update/default.xex",
+      "{install}/assets/pc/gui/menus/in_game/pc_menus.xml",
+      "{install}/Bodycount",
+      "{install}/Bodycount.so"
+    ]
+  },
+  "folders": {
+    "game": [{ "path": "{install}/assets" }]
+  },
+  "config": [
+    {
+      "id": "main",
+      "format": "toml",
+      "file": [{ "path": "{install}/settings.toml" }]
+    }
+  ],
+  "settings": [
+    {
+      "id": "fps_cap",
+      "group": "Graphics",
+      "label": "Frame limit",
+      "choices": [
+        { "label": "30 FPS", "set": { "fps_cap": "30" } },
+        { "label": "60 FPS", "set": { "fps_cap": "60" } },
+        { "label": "90 FPS", "set": { "fps_cap": "90" } },
+        { "label": "120 FPS", "set": { "fps_cap": "120" } },
+        { "label": "144 FPS", "set": { "fps_cap": "144" } },
+        { "label": "Unlimited", "set": { "fps_cap": "0" } }
+      ]
+    },
+    {
+      "id": "vsync",
+      "group": "Graphics",
+      "label": "V-Sync",
+      "choices": [
+        { "label": "Off", "set": { "vsync": "false" } },
+        { "label": "On", "set": { "vsync": "true" } }
+      ]
+    },
+    {
+      "id": "msaa",
+      "group": "Graphics",
+      "label": "Scene MSAA",
+      "choices": [
+        { "label": "Off", "set": { "msaa": "0" } },
+        { "label": "2x", "set": { "msaa": "2" } },
+        { "label": "4x", "set": { "msaa": "4" } }
+      ]
+    }
+  ],
+  "saves": [
+    "{install}/hdd/hdd/Content/E000000000000001/434D0839/00000001",
+    "{install}/hdd/profile.bin",
+    "{install}/hdd/achievements.bin",
+    "{install}/settings.toml"
+  ]
+}

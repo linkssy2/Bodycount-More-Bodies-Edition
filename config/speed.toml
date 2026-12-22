@@ -1,0 +1,45 @@
+# Bodycount TU1: 82B9528C sets the fixed interval to 1/30 second, then
+# 82B95294 selects fixed steps for the main TimeManager at boot.
+[[hook]]
+at = 0x82B95298
+call = "BodycountRealtime"
+regs = ["r4"]
+
+# Preserve elapsed time on updates shorter than 2 ms.
+[[hook]]
+at = 0x825FFFF4
+call = "BodycountPhysicsRate"
+regs = ["f0", "f12"]
+
+# Carry elapsed time past the end of the radar pulse.
+[[hook]]
+at = 0x82D99650
+call = "BodycountRadarLoop"
+regs = ["r4", "r11", "r30", "f0", "f1"]
+
+# TU1 dereferences a failed 48-byte marker allocation before its insertion
+# check. Skip that marker through the original stack and register restore.
+[[hook]]
+at = 0x82AECCAC
+call = "BodycountMissingRadarMarker"
+regs = ["r31"]
+on_true = 0x82AECCE4
+
+# The white objective arc is drawn by miniRing, independently of the two
+# XML clips. The guest loads a literal -1/30 at 82AECEAC.
+[[hook]]
+at = 0x82AECEB0
+call = "BodycountRadarSweep"
+regs = ["f0", "f13", "f25"]
+
+# Convert the cloud shadow displacement from 30 Hz steps to game time.
+[[hook]]
+at = 0x82DB6AD0
+call = "BodycountCloudStep"
+regs = ["v12", "f1"]
+
+# Keep the fractional frame when the intro camera crosses a key.
+[[hook]]
+at = 0x82B9329C
+call = "BodycountCameraProgress"
+regs = ["r10", "r11", "r30", "r31", "f8", "f9"]

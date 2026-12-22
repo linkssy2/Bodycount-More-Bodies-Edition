@@ -1,0 +1,21 @@
+# TU1 CompositeText formats sectionID, entryID and formatString into a
+# caller-owned string. Only the PC timing element uses our format tag.
+[[hook]]
+at = 0x82D22B30
+call = "BodycountFrameText"
+regs = ["r5", "r6"]
+on_true = "ret"
+
+# TU1 asks for a float for each mutable AnimationClip.
+[[hook]]
+at = 0x82D998F8
+call = "BodycountFrameClip"
+regs = ["r3", "r4", "r5", "r6"]
+on_true = 0x82D998FC
+
+# The starting weapon still uses CompositeKeyed. Check the clip's own
+# identifiers after the normal lookup, before TU1 tests its return value.
+[[hook]]
+at = 0x82D6A334
+call = "BodycountKeyedReticle"
+regs = ["r1", "r3", "r31"]
