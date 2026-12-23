@@ -425,10 +425,14 @@ void ReadRegisters(uint32_t dev, gpu::State& s, uint32_t* raw = nullptr, bool ti
     s.tiled_width = g_tiling.on ? uint32_t(g_tiling.extent.x2) : 0;
     s.tiled_height = g_tiling.on ? uint32_t(g_tiling.extent.y2) : 0;
     s.predicated = g_tiling.on ? SelectedTiles() : gpu::Rect{};
-    if (kDevClipPlanes != xdk::kUnknown) {
-        for (uint32_t i = 0; i < 6; i++) {
-            for (uint32_t k = 0; k < 4; k++) s.clip_planes[i][k] = GF(dev + kDevClipPlanes + (i * 4 + k) * 4);
-        }
+}
+
+// Plane equations live outside the register shadow and can change with the same enable mask.
+void ReadClipPlanes(uint32_t dev, gpu::State& s) {
+    if (kDevClipPlanes == xdk::kUnknown) return;
+    for (uint32_t mask = s.Reg(gpu::kPaClClipCntl) & 0x3F; mask; mask &= mask - 1) {
+        uint32_t i = std::countr_zero(mask);
+        for (uint32_t k = 0; k < 4; k++) s.clip_planes[i][k] = GF(dev + kDevClipPlanes + (i * 4 + k) * 4);
     }
 }
 
@@ -707,6 +711,7 @@ void ReadRecordedDevice(uint32_t dev, gpu::State& s) {
     }
     std::copy(std::begin(kept.state.kept_regs), std::end(kept.state.kept_regs), s.kept_regs);
     std::copy(std::begin(kept.state.kept_regs), std::end(kept.state.kept_regs), s.changed_regs);
+    ReadClipPlanes(dev, s);
     s.consts = kept.state.consts;
     s.bools = kept.state.bools;
     s.loops = kept.state.loops;
@@ -745,8 +750,7 @@ struct Recorded {
     // as constructed, keeping what the vectors hold allocated
     void Reset() {
         op = RecordedOp::Draw;
-        // every path sets the registers the title keeps; recorded draws leave the clip planes alone
-        std::fill(&state.clip_planes[0][0], &state.clip_planes[0][0] + 6 * 4, 0.0f);
+        // Every draw reads the kept registers and any enabled clip planes.
         banks = false;
         draw = {};
         flags = 0;
@@ -1128,6 +1132,7 @@ void Draw(uint32_t dev, gpu::DrawArgs& a, uint32_t up_data = 0, uint32_t up_byte
         Streams(dev, *vs, up_data, up_bytes, up_stride, streams);
     }
     ReadDevice(dev, s, raw, true);
+    ReadClipPlanes(dev, s);
     LoadsFor(dev, loads);
     ApplyLoads(loads, static_cast<uint8_t*>(HostPtr(dev + kDevConsts)));
     a.streams = streams.data();

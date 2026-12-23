@@ -89,8 +89,6 @@ constexpr VkColorComponentFlags kAllChannels =
 constexpr VkPipelineStageFlags2 kShaderStages = VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT |
                                                 VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT |
                                                 VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
-constexpr uint32_t kIdentitySwizzle = 0 | 1 << 3 | 2 << 6 | 3 << 9;
-constexpr uint32_t kRedBlueSwizzle = 2 | 1 << 3 | 0 << 6 | 3 << 9;
 
 // the draw's constant buffers in set 0, by b register: the vertex stage's floats, flow, draw, vertex fetch, two a
 // renderer may add, then the pixel stage's floats (kSpirvPixelFloats)
@@ -241,12 +239,6 @@ VkComponentSwizzle Component(uint8_t s) {
         case 4: return VK_COMPONENT_SWIZZLE_ZERO;
         default: return VK_COMPONENT_SWIZZLE_ONE;
     }
-}
-
-// as kPassHlsl's Swizzle reads it: 3 bits a component
-uint32_t Swizzle(const xenos::TextureFetch& t) {
-    return uint32_t(t.swizzle[0]) | uint32_t(t.swizzle[1]) << 3 | uint32_t(t.swizzle[2]) << 6 |
-           uint32_t(t.swizzle[3]) << 9;
 }
 
 VkComponentMapping Mapping(uint32_t swizzle) {
@@ -439,6 +431,7 @@ struct ImageDesc {
 struct Image {
     VkImage image = VK_NULL_HANDLE;
     VkImageView view = VK_NULL_HANDLE;    // what shaders read: the colour, or a depth image's depth, every layer
+    VkImageView stencil = VK_NULL_HANDLE;  // S8 as a separate unsigned sample for depth resolves
     VkImageView attach = VK_NULL_HANDLE;  // layer 0 as an attachment, a depth image's depth and stencil
     std::vector<VkImageView> layers;      // each layer of an image with several as an attachment
     Allocation mem;
@@ -533,6 +526,7 @@ struct Resolved {
     uint32_t height = 0;
     float scale = 1;  // host texels per title texel
     uint32_t faces = 1;
+    bool depth_stencil = false;  // R is full depth, G is the normalized low stencil byte
     int32_t copied = -1;  // the guest format a D3DX copy wrote, which block compressed fetches may read
 };
 
@@ -649,8 +643,14 @@ float4 Swizzle(float4 v) {
 }
 #if MS
 Texture2DMS<float4> img : register(t0);
+#if STENCIL
+Texture2DMS<uint> mask : register(t1);
+#endif
 #else
 Texture2D<float4> img : register(t0);
+#if STENCIL
+Texture2D<uint> mask : register(t1);
+#endif
 SamplerState ls : register(s0);
 #endif
 float4 resolve(O i) : SV_Target {
@@ -668,6 +668,14 @@ float4 resolve(O i) : SV_Target {
 #endif
     // depth is held reversed
     c = opts.y != 0 ? 1 - c.xxxx : c;
+#if STENCIL
+    // Keep discrete IDs from sample zero. Vulkan exposes the stencil aspect in R.
+#if MS
+    c.y = mask.Load(at, 0) / 255.0;
+#else
+    c.y = mask.Load(int3(at, 0)) / 255.0;
+#endif
+#endif
     c.rgb *= opts.z != 0 ? opts.z : 1;
     c *= opts.w != 0 ? opts.w : 1;
     return Swizzle(c);
@@ -696,7 +704,7 @@ struct PassConstants {
     float colour[4] = {};
 };
 
-enum class Pass : uint32_t { Resolve, ResolveMs, ResolveFilter, Blit, Count };
+enum class Pass : uint32_t { Resolve, ResolveMs, ResolveFilter, Blit, DepthStencil, DepthStencilMs, Count };
 
 // XEX_PERF: what one second of frames cost, logged once a second
 struct Perf {
@@ -948,7 +956,7 @@ private:
     void ReadBackResolve(CpuRead& read, Resolved& from);
     void LandCpuReads();
     void RunPass(Pass p, Image& dst, VkImageView dst_view, VkFormat dst_format, VkImageView src,
-                 const PassConstants& c, const VkViewport& vp, const RECT& scissor, uint32_t samples = 1);
+                 const PassConstants& c, const VkViewport& vp, const RECT& scissor, VkImageView stencil = VK_NULL_HANDLE);
     bool ResizeSwap();
     bool Acquire(uint32_t& index);
     void BlitToSwap(VkImageView src, uint32_t swizzle, uint32_t w, uint32_t h, uint32_t index);
@@ -1737,6 +1745,10 @@ bool VulkanBackend::CreateImage(const ImageDesc& d, Image& out) {
     VkImageAspectFlags read = depth ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT;
     vi.subresourceRange = {read, 0, d.levels, 0, d.layers};
     bool viewed = bound && vkCreateImageView(device_, &vi, nullptr, &out.view) == VK_SUCCESS;
+    if (viewed && depth) {
+        vi.subresourceRange.aspectMask = VK_IMAGE_ASPECT_STENCIL_BIT;
+        viewed = vkCreateImageView(device_, &vi, nullptr, &out.stencil) == VK_SUCCESS;
+    }
     bool attachment = d.usage & (VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT);
     if (viewed && attachment) {
         vi.viewType = VK_IMAGE_VIEW_TYPE_2D;
@@ -1761,6 +1773,7 @@ void VulkanBackend::DestroyImage(Image& i) {
     for (auto& [key, v] : i.swizzled) vkDestroyImageView(device_, v, nullptr);
     for (size_t l = 1; l < i.layers.size(); l++) vkDestroyImageView(device_, i.layers[l], nullptr);
     if (i.view) vkDestroyImageView(device_, i.view, nullptr);
+    if (i.stencil) vkDestroyImageView(device_, i.stencil, nullptr);
     if (i.attach) vkDestroyImageView(device_, i.attach, nullptr);
     if (i.image) vkDestroyImage(device_, i.image, nullptr);
     memory_.Free(i.mem);
@@ -2508,11 +2521,13 @@ VkPipeline VulkanBackend::MakePipeline(const PipelineKey& k) {
     return out;
 }
 
-constexpr const char* kEntries[] = {"resolve", "resolve", "resolve", "blit"};
+constexpr const char* kEntries[] = {"resolve", "resolve", "resolve", "blit", "resolve", "resolve"};
 
 std::string PassSource(Pass p, ShaderStage stage) {
-    std::string defs = std::string("#define MS ") + (p == Pass::ResolveMs ? "1" : "0") + "\n#define FILTER " +
-                       (p == Pass::ResolveFilter ? "1" : "0") + "\n";
+    const bool ms = p == Pass::ResolveMs || p == Pass::DepthStencilMs;
+    const bool stencil = p == Pass::DepthStencil || p == Pass::DepthStencilMs;
+    std::string defs = std::string("#define MS ") + (ms ? "1" : "0") + "\n#define FILTER " +
+                       (p == Pass::ResolveFilter ? "1" : "0") + "\n#define STENCIL " + (stencil ? "1" : "0") + "\n";
     return defs + "#define " + (stage == ShaderStage::Vertex ? "vs" : kEntries[size_t(p)]) + " main\n" + kPassHlsl;
 }
 
@@ -2579,8 +2594,8 @@ VkPipeline VulkanBackend::EnsurePass(Pass p, VkFormat format, uint32_t samples) 
 
 // src, readable, over vp into dst's view; c in b0, the linear sampler at s0
 void VulkanBackend::RunPass(Pass p, Image& dst, VkImageView dst_view, VkFormat dst_format, VkImageView src,
-                            const PassConstants& c, const VkViewport& vp, const RECT& scissor, uint32_t samples) {
-    VkPipeline pipeline = EnsurePass(p, dst_format, samples);
+                            const PassConstants& c, const VkViewport& vp, const RECT& scissor, VkImageView stencil) {
+    VkPipeline pipeline = EnsurePass(p, dst_format, dst.samples);
     Alloc cb = Take(CurrentFrame().consts, sizeof(c), ubo_align_);
     if (!pipeline || !cb.cpu) return;
     std::memcpy(cb.cpu, &c, sizeof(c));
@@ -2590,7 +2605,7 @@ void VulkanBackend::RunPass(Pass p, Image& dst, VkImageView dst_view, VkFormat d
     VkRect2D sc = Rect2D(scissor);
     vkCmdSetScissor(Cmd(), 0, 1, &sc);
     VkDescriptorBufferInfo buffer{cb.buffer, cb.offset, sizeof(c)};
-    VkDescriptorImageInfo view{VK_NULL_HANDLE, src, kReadOnly};
+    VkDescriptorImageInfo views[] = {{VK_NULL_HANDLE, src, kReadOnly}, {VK_NULL_HANDLE, stencil, kReadOnly}};
     VkDescriptorImageInfo sampler{linear_, VK_NULL_HANDLE, VK_IMAGE_LAYOUT_UNDEFINED};
     VkWriteDescriptorSet w[3] = {};
     for (VkWriteDescriptorSet& x : w) {
@@ -2602,7 +2617,8 @@ void VulkanBackend::RunPass(Pass p, Image& dst, VkImageView dst_view, VkFormat d
     w[0].pBufferInfo = &buffer;
     w[1].dstBinding = kSpirvPassTexture;
     w[1].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
-    w[1].pImageInfo = &view;
+    w[1].descriptorCount = stencil ? 2 : 1;  // consecutive t0 and t1 in pass_set_
+    w[1].pImageInfo = views;
     w[2].dstBinding = kSpirvPassSampler;
     w[2].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLER;
     w[2].pImageInfo = &sampler;
@@ -2628,8 +2644,9 @@ Resolved* VulkanBackend::FindResolved(const xenos::TextureFetch& t, const Textur
 // dimension the fetch reads, which reads zero
 VkImageView VulkanBackend::TextureView(const TextureBinding& b, const uint32_t fetch[6]) {
     xenos::TextureFetch t = xenos::DecodeTextureFetch(fetch);
-    uint32_t swizzle = Swizzle(t);
-    if (Resolved* r = FindResolved(t, b)) {
+    Resolved* r = FindResolved(t, b);
+    uint32_t swizzle = Swizzle(t, r && r->depth_stencil);
+    if (r) {
         Transition(r->img, kReadOnly);
         return View(r->img, r->faces > 1 ? VK_IMAGE_VIEW_TYPE_CUBE : VK_IMAGE_VIEW_TYPE_2D, swizzle);
     }
@@ -3513,7 +3530,10 @@ void VulkanBackend::Resolve(const State& s, const ResolveArgs& r) {
         uint32_t w = std::max(r.dst_pitch, 1u);
         uint32_t h = std::max(r.dst_height, 1u);
         float scale = ShadowResolveScale(scale_, src->scale, w, h);
-        Resolved& dst = EnsureResolved(ResolvedKey(r.dst_base, 0), fi.host, w, h, scale, r.dst_faces);
+        bool ds = src->depth && r.dst_format == uint32_t(xenos::TexFormat::k_24_8);
+        DXGI_FORMAT format = ds ? DXGI_FORMAT_R32G32_FLOAT : fi.host;
+        Resolved& dst = EnsureResolved(ResolvedKey(r.dst_base, 0), format, w, h, scale, r.dst_faces);
+        dst.depth_stencil = ds;
         dst.copied = -1;
         if (dst.img.image) CopyResolve(*src, dst, r);
         auto read = cpu_reads_.find(r.dst_base);
@@ -3628,6 +3648,7 @@ void VulkanBackend::Copy(const CopyArgs& c) {
     if (dr.x2 <= dr.x1 || dr.y2 <= dr.y1) dr = {0, 0, int32_t(dst.width), int32_t(dst.height)};
     float scale = from->second.scale;
     Resolved& out = EnsureResolved(ResolvedKey(dst.base, 0), host, dst.width, dst.height, scale);
+    out.depth_stencil = false;
     out.copied = int32_t(dst.format);
     if (out.img.image) CopyResolved(resolved_[ResolvedKey(src.base, 0)], out, sr, dr);
 }
@@ -3704,6 +3725,7 @@ void VulkanBackend::LandCpuReads() {
 void VulkanBackend::CopyResolve(Target& src, Resolved& dst, const ResolveArgs& r) {
     bool ms = src.samples > 1;
     Pass pass = ms ? Pass::ResolveMs : Pass::Resolve;
+    if (dst.depth_stencil) pass = ms ? Pass::DepthStencilMs : Pass::DepthStencil;
     // source in its own host pixels; destination in whole host pixels by HostRect's rule, so tiled resolves meet
     float ss = src.scale;
     float ds = dst.scale;
@@ -3725,7 +3747,7 @@ void VulkanBackend::CopyResolve(Target& src, Resolved& dst, const ResolveArgs& r
     Transition(src.img, kReadOnly);
     uint32_t face = std::min(r.dst_face, dst.faces - 1);
     VkImageView view = dst.img.layers.empty() ? dst.img.attach : dst.img.layers[face];
-    RunPass(pass, dst.img, view, dst.img.format, src.read_view, c, vp, sc);
+    RunPass(pass, dst.img, view, dst.img.format, src.read_view, c, vp, sc, dst.depth_stencil ? src.img.stencil : VK_NULL_HANDLE);
 }
 
 // Present

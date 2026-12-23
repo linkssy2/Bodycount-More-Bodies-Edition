@@ -107,6 +107,8 @@ class LinuxSetup(unittest.TestCase):
         self.assertFalse(old.exists())
         self.assertFalse(update.exists())
         self.assertTrue(self.menu.exists())
+        self.assertFalse(frontend.ready())
+        put(self.installed / "pc/gui/composite_groups/hud/hud_hit_indicators.xml", b"<xml/>")
         self.assertEqual(frontend.ready(), identity)
         self.pending.touch()
         self.assertFalse(frontend.ready())

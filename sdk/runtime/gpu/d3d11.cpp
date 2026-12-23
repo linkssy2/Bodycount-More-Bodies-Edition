@@ -60,8 +60,6 @@ constexpr uint32_t kEdramTiles = 2048;
 constexpr uint32_t kTileRows = 16;  // samples per EDRAM tile column
 constexpr DXGI_FORMAT kSwapFormat = DXGI_FORMAT_B8G8R8A8_UNORM;
 constexpr DXGI_FORMAT kDepthFormat = DXGI_FORMAT_D32_FLOAT_S8X24_UINT;
-constexpr uint32_t kIdentitySwizzle = 0 | 1 << 3 | 2 << 6 | 3 << 9;
-constexpr uint32_t kRedBlueSwizzle = 2 | 1 << 3 | 0 << 6 | 3 << 9;
 
 // constant buffer slots as the translated shaders read them: b0 the stage's floats, b1 flow, b2 draw, b3 vertex
 // fetch, b4 texture swizzles
@@ -134,12 +132,6 @@ D3D11_TEXTURE_ADDRESS_MODE AddressMode(uint32_t clamp) {
     }
 }
 
-// the fetch constant's swizzle as the translated shaders' Swizzled reads it: 3 bits a component, 4 zero, 5 one
-uint32_t Swizzle(const xenos::TextureFetch& t) {
-    return uint32_t(t.swizzle[0]) | uint32_t(t.swizzle[1]) << 3 | uint32_t(t.swizzle[2]) << 6 |
-           uint32_t(t.swizzle[3]) << 9;
-}
-
 // where the title's Direct3D put a render target in EDRAM
 struct Edram {
     uint32_t base = 0;    // EDRAM tile
@@ -154,6 +146,7 @@ struct Target {
     ComPtr<ID3D11RenderTargetView> rtv;
     ComPtr<ID3D11DepthStencilView> dsv;
     ComPtr<ID3D11ShaderResourceView> srv;  // the whole target, by sample when multisampled; depth as its float
+    ComPtr<ID3D11ShaderResourceView> stencil_srv;
     bool depth = false;
     Edram surface;
     uint32_t samples = 1;  // host samples: the title's, or the MSAA setting's on a multisampled target
@@ -205,6 +198,7 @@ struct Resolved {
     uint32_t height = 0;
     float scale = 1;     // host texels per title texel
     uint32_t faces = 1;
+    bool depth_stencil = false;  // R is full depth, G is the normalized stencil byte
     int32_t copied = -1;  // the guest format a D3DX copy wrote, which block compressed fetches may read
 };
 
@@ -312,8 +306,14 @@ float4 Swizzle(float4 v) {
 }
 #if MS
 Texture2DMS<float4> img : register(t0);
+#if STENCIL
+Texture2DMS<uint2> mask : register(t1);
+#endif
 #else
 Texture2D<float4> img : register(t0);
+#if STENCIL
+Texture2D<uint2> mask : register(t1);
+#endif
 SamplerState ls : register(s0);
 #endif
 float4 resolve(O i) : SV_Target {
@@ -331,6 +331,14 @@ float4 resolve(O i) : SV_Target {
 #endif
     // depth is held reversed
     c = opts.y != 0 ? 1 - c.xxxx : c;
+#if STENCIL
+    // A stencil ID is discrete. Keep sample zero at MSAA edges.
+#if MS
+    c.y = mask.Load(at, 0).y / 255.0;
+#else
+    c.y = mask.Load(int3(at, 0)).y / 255.0;
+#endif
+#endif
     c.rgb *= opts.z != 0 ? opts.z : 1;
     c *= opts.w != 0 ? opts.w : 1;
     return Swizzle(c);
@@ -360,7 +368,7 @@ struct PassConstants {
     float colour[4] = {};
 };
 
-enum class Pass : uint32_t { Resolve, ResolveMs, ResolveFilter, Blit, ClearDepth, Count };
+enum class Pass : uint32_t { Resolve, ResolveMs, ResolveStencil, ResolveStencilMs, ResolveFilter, Blit, ClearDepth, Count };
 
 // XEX_PERF: what one second of frames cost, logged once a second
 struct Perf {
@@ -453,7 +461,7 @@ private:
 
     // textures
     Resolved* FindResolved(const xenos::TextureFetch& t, const TextureBinding& b);
-    ID3D11ShaderResourceView* TextureView(const TextureBinding& b, const uint32_t fetch[6]);
+    ID3D11ShaderResourceView* TextureView(const TextureBinding& b, const uint32_t fetch[6], uint32_t& swizzle);
     Texture* EnsureTexture(const xenos::TextureFetch& t);
     Texture* FrameTexture(const uint32_t fetch[6], const xenos::TextureFetch& t);
     void HashAhead();
@@ -498,9 +506,9 @@ private:
     void ReadBackResolve(CpuRead& read, Resolved& from);
     void LandCpuReads();
     void SetPass(Pass p, ID3D11ShaderResourceView* src, const PassConstants& c, const D3D11_VIEWPORT& vp,
-                 const RECT& scissor);
+                 const RECT& scissor, ID3D11ShaderResourceView* stencil = nullptr);
     void RunPass(Pass p, ID3D11RenderTargetView* rtv, ID3D11ShaderResourceView* src, const PassConstants& c,
-                 const D3D11_VIEWPORT& vp, const RECT& scissor);
+                 const D3D11_VIEWPORT& vp, const RECT& scissor, ID3D11ShaderResourceView* stencil = nullptr);
     void ResizeSwap();
     void BlitToSwap(ID3D11ShaderResourceView* src, uint32_t swizzle, uint32_t w, uint32_t h);
     void RenderUi();
@@ -917,6 +925,9 @@ void D3D11Backend::MakeTargetViews(Target& t) {
         dv.Format = kDepthFormat;
         dv.ViewDimension = ms ? D3D11_DSV_DIMENSION_TEXTURE2DMS : D3D11_DSV_DIMENSION_TEXTURE2D;
         dev_->CreateDepthStencilView(t.tex.Get(), &dv, &t.dsv);
+        sv.Format = DXGI_FORMAT_X32_TYPELESS_G8X24_UINT;
+        if (FAILED(dev_->CreateShaderResourceView(t.tex.Get(), &sv, &t.stencil_srv)))
+            LOGE("D3D11: stencil view failed for %ux%u at %ux MSAA", t.w, t.h, t.samples);
         sv.Format = DXGI_FORMAT_R32_FLOAT_X8X24_TYPELESS;
     } else {
         D3D11_RENDER_TARGET_VIEW_DESC rv{};
@@ -1181,11 +1192,13 @@ ID3D11RasterizerState* D3D11Backend::RasterState(const StateKey& k) {
 }
 
 bool CompilePassShader(Pass p, ShaderStage stage, std::vector<uint8_t>& code) {
-    static const char* const kEntries[] = {"resolve", "resolve", "resolve", "blit", "clear_depth"};
     bool vertex = stage == ShaderStage::Vertex;
-    std::string defs = std::string("#define MS ") + (p == Pass::ResolveMs ? "1" : "0") + "\n#define FILTER " +
-                       (p == Pass::ResolveFilter ? "1" : "0") + "\n";
-    std::string source = defs + "#define " + (vertex ? "vs" : kEntries[size_t(p)]) + " main\n" + kPassHlsl;
+    bool ms = p == Pass::ResolveMs || p == Pass::ResolveStencilMs;
+    bool stencil = p == Pass::ResolveStencil || p == Pass::ResolveStencilMs;
+    const char* entry = p == Pass::Blit ? "blit" : p == Pass::ClearDepth ? "clear_depth" : "resolve";
+    std::string defs = std::string("#define MS ") + (ms ? "1" : "0") + "\n#define FILTER " +
+                       (p == Pass::ResolveFilter ? "1" : "0") + "\n#define STENCIL " + (stencil ? "1" : "0") + "\n";
+    std::string source = defs + "#define " + (vertex ? "vs" : entry) + " main\n" + kPassHlsl;
     return CompileHlsl(source, vertex ? L"vs_5_0" : L"ps_5_0", code, ShaderTarget::Dxbc);
 }
 
@@ -1202,7 +1215,7 @@ bool D3D11Backend::EnsurePass(Pass p) {
 }
 
 void D3D11Backend::SetPass(Pass p, ID3D11ShaderResourceView* src, const PassConstants& c, const D3D11_VIEWPORT& vp,
-                           const RECT& scissor) {
+                           const RECT& scissor, ID3D11ShaderResourceView* stencil) {
     Reserve(consts_, kDrawConsts);
     Alloc a = Upload(consts_, sizeof(c), kCbAlign);
     if (a.cpu) std::memcpy(a.cpu, &c, sizeof(c));
@@ -1213,7 +1226,8 @@ void D3D11Backend::SetPass(Pass p, ID3D11ShaderResourceView* src, const PassCons
     ctx_->PSSetConstantBuffers1(0, 1, consts_.buffer.GetAddressOf(), &first, &count);
     ctx_->VSSetShader(pass_vs_.Get(), nullptr, 0);
     ctx_->PSSetShader(pass_ps_[size_t(p)].Get(), nullptr, 0);
-    ctx_->PSSetShaderResources(0, 1, &src);
+    ID3D11ShaderResourceView* views[] = {src, stencil};
+    ctx_->PSSetShaderResources(0, 2, views);
     ctx_->PSSetSamplers(0, 1, linear_.GetAddressOf());
     ctx_->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
     ctx_->RSSetState(pass_raster_.Get());
@@ -1222,16 +1236,17 @@ void D3D11Backend::SetPass(Pass p, ID3D11ShaderResourceView* src, const PassCons
 }
 
 void D3D11Backend::RunPass(Pass p, ID3D11RenderTargetView* rtv, ID3D11ShaderResourceView* src,
-                           const PassConstants& c, const D3D11_VIEWPORT& vp, const RECT& scissor) {
+                           const PassConstants& c, const D3D11_VIEWPORT& vp, const RECT& scissor,
+                           ID3D11ShaderResourceView* stencil) {
     if (!EnsurePass(p)) return;
     // the target first: a source still bound as one would be dropped from the shader
     ctx_->OMSetRenderTargets(1, &rtv, nullptr);
-    SetPass(p, src, c, vp, scissor);
+    SetPass(p, src, c, vp, scissor, stencil);
     ctx_->OMSetBlendState(nullptr, nullptr, 0xFFFFFFFF);
     ctx_->OMSetDepthStencilState(pass_depth_[0].Get(), 0);
     ctx_->Draw(4, 0);
-    ID3D11ShaderResourceView* none = nullptr;
-    ctx_->PSSetShaderResources(0, 1, &none);
+    ID3D11ShaderResourceView* none[2] = {};
+    ctx_->PSSetShaderResources(0, 2, none);
     Unbind();
 }
 
@@ -1250,9 +1265,11 @@ Resolved* D3D11Backend::FindResolved(const xenos::TextureFetch& t, const Texture
 
 // the view a fetch reads, null where the host holds no texture or not of the dimension the fetch reads, which reads
 // zero
-ID3D11ShaderResourceView* D3D11Backend::TextureView(const TextureBinding& b, const uint32_t fetch[6]) {
+ID3D11ShaderResourceView* D3D11Backend::TextureView(const TextureBinding& b, const uint32_t fetch[6], uint32_t& swizzle) {
     xenos::TextureFetch t = xenos::DecodeTextureFetch(fetch);
-    if (Resolved* r = FindResolved(t, b)) return r->srv.Get();
+    Resolved* r = FindResolved(t, b);
+    swizzle = Swizzle(t, r && r->depth_stencil);
+    if (r) return r->srv.Get();
     Texture* tex = FrameTexture(fetch, t);
     if (tex && tex->swap) tex = tex->swap;
     if (!tex) return nullptr;
@@ -1527,8 +1544,7 @@ void D3D11Backend::BindTextures(const State& s, const ShaderInfo& info, ShaderSt
         const TextureBinding& b = info.textures[i];
         uint32_t fetch[6];
         ReadFetch(s, b.fetch, fetch);
-        views[i] = TextureView(b, fetch);
-        swizzles[i] = Swizzle(xenos::DecodeTextureFetch(fetch));
+        views[i] = TextureView(b, fetch, swizzles[i]);
         uint32_t slot = i < info.sampler_slots.size() ? info.sampler_slots[i] : i;
         if (slot < kDxbcSamplers && !samplers[slot]) samplers[slot] = Sampler(b, fetch);
     }
@@ -1970,7 +1986,10 @@ void D3D11Backend::Resolve(const State& s, const ResolveArgs& r) {
         uint32_t h = std::max(r.dst_height, 1u);
         // A tiled shadow can resolve into an atlas larger than the source.
         float scale = ShadowResolveScale(scale_, src->scale, w, h);
-        Resolved& dst = EnsureResolved(ResolvedKey(r.dst_base, 0), fi.host, w, h, scale, r.dst_faces);
+        bool ds = src->depth && r.dst_format == uint32_t(xenos::TexFormat::k_24_8);
+        DXGI_FORMAT format = ds ? DXGI_FORMAT_R32G32_FLOAT : fi.host;
+        Resolved& dst = EnsureResolved(ResolvedKey(r.dst_base, 0), format, w, h, scale, r.dst_faces);
+        dst.depth_stencil = ds;
         dst.copied = -1;
         if (dst.tex) CopyResolve(*src, dst, r);
         auto read = cpu_reads_.find(r.dst_base);
@@ -2089,6 +2108,7 @@ void D3D11Backend::Copy(const CopyArgs& c) {
     Rect dr = c.dst_rect;
     if (dr.x2 <= dr.x1 || dr.y2 <= dr.y1) dr = {0, 0, int32_t(dst.width), int32_t(dst.height)};
     Resolved& out = EnsureResolved(ResolvedKey(dst.base, 0), host, dst.width, dst.height, from->second.scale);
+    out.depth_stencil = false;
     out.copied = int32_t(dst.format);
     if (out.tex) CopyResolved(resolved_[ResolvedKey(src.base, 0)], out, sr, dr);
 }
@@ -2167,6 +2187,7 @@ void D3D11Backend::LandCpuReads() {
 void D3D11Backend::CopyResolve(Target& src, Resolved& dst, const ResolveArgs& r) {
     bool ms = src.samples > 1;
     Pass pass = ms ? Pass::ResolveMs : Pass::Resolve;
+    if (dst.depth_stencil) pass = ms ? Pass::ResolveStencilMs : Pass::ResolveStencil;
     if (!EnsurePass(pass)) return;
     // source in its own host pixels; destination in whole host pixels by HostRect's rule, so tiled resolves meet
     float ss = src.scale;
@@ -2186,7 +2207,8 @@ void D3D11Backend::CopyResolve(Target& src, Resolved& dst, const ResolveArgs& r)
     c.swizzle[0] = r.swap && !src.depth ? kRedBlueSwizzle : kIdentitySwizzle;
     D3D11_VIEWPORT vp{float(to.left), float(to.top), float(to.right - to.left), float(to.bottom - to.top), 0, 1};
     RECT sc{0, 0, LONG(std::ceil(dst.width * ds)), LONG(std::ceil(dst.height * ds))};
-    RunPass(pass, dst.rtv[std::min(r.dst_face, dst.faces - 1)].Get(), src.srv.Get(), c, vp, sc);
+    RunPass(pass, dst.rtv[std::min(r.dst_face, dst.faces - 1)].Get(), src.srv.Get(), c, vp, sc,
+            dst.depth_stencil ? src.stencil_srv.Get() : nullptr);
 }
 
 // Present

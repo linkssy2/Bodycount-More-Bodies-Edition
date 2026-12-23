@@ -44,7 +44,8 @@ def ready():
             or (ROOT / "support/.prepare-required").exists()):
         return None
     for path in (HOST, MODULE, INSTALLED / "disc/default.xex", INSTALLED / "update/default.xex",
-                 INSTALLED / "pc/gui/menus/in_game/pc_menus.xml"):
+                 INSTALLED / "pc/gui/menus/in_game/pc_menus.xml",
+                 INSTALLED / "pc/gui/composite_groups/hud/hud_hit_indicators.xml"):
         if not path.is_file() or path.resolve() != path:
             return None
     return record

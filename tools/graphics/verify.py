@@ -126,6 +126,7 @@ for name, va in targets.items():
 
 # Low immediates in TU1 device accesses. The aligned tile copy starts at base + 4.
 fields = {
+    "ClipPlanes": 0x82DBA728,
     "VertexDeclaration": 0x822F1D50, "IndexBuffer": 0x822DF828,
     "RenderTargets": 0x822DE510, "DepthStencil": 0x822DE520,
     "StreamStrides": 0x822DE6C0, "PixelShader": 0x822F1D54, "VertexShader": 0x822F1D4C,
@@ -137,6 +138,10 @@ fields = {
     "TileCount": 0x822FCFDC, "TileRects": 0x822FD380, "TileRectsAligned": 0x822FD000,
     "TilingTargets": 0x822FD204, "TilingExtent": 0x822FD08C,
 }
+# SetClipPlane and GetClipPlane index the same float4 array as the ocean renderer.
+assert word(0x822CEEB0) == word(0x822CEF00) == 0x39640282
+assert word(0x822CEEBC) == word(0x822CEF04) == 0x556B2036
+assert (word(0x822CEEB0) & 0xFFFF) * 16 == config["layout"]["Device_ClipPlanes"]
 assert word(0x822E712C) == 0x933F35E0  # EndCommandBuffer clears the recording.
 assert word(0x822FD058) == 0x91280004
 for name, pc in fields.items():
@@ -245,6 +250,14 @@ assert memory_map.count(b"heap\0name\0GUI\0size\0" + b"5054652\0") == 1, "Rebuil
 # Front end and pause must publish the same choice indices as options.cpp.
 gui = args.assets / "pc/gui"
 groups = (gui / "gui_composite_groups.xml").read_text()
+assert groups.count('pathAndFilename="hud/hud_hit_indicators.xml"') == 1
+hits = ET.parse(gui / "composite_groups/hud/hud_hit_indicators.xml")
+border = hits.find("./DrawLayer/AgcComposite[@shortName='DeathVin']")
+assert len(border.findall("./AgcComposite[@texture='hud.blood_effects']")) == 4
+warning = border.find("./AnimationClip[@type='mutable'][@sectionID='player0'][@entryID='DeathVin']")
+assert [(k.get("time"), k.get("scale"), k.get("alpha")) for k in warning] == [
+    ("0.1", "1.4, 1.4", "0"), ("0.3", "1.3, 1.3", "90"), ("0.5", "1.2, 1.2", "180"),
+    ("0.8", "1.04, 1.04", "285"), ("1.0", "1.0, 1.0", "350")]
 assert groups.count('pathAndFilename="hud/pc_osb.xml"') == 1
 meter = ET.parse(gui / "composite_groups/hud/pc_osb.xml")
 for perk, level, region in (("adren", "body", "98, 26"), ("ammo", "belt", "130, 26"),

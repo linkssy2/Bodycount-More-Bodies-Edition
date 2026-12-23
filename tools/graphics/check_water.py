@@ -1,4 +1,4 @@
-"""Check the opening river or mission 2 drain in a D3D12 F3 capture. Pass --baseline for a pre-fix frame."""
+"""Check a D3D12 F3 capture of the river, drain, Pirate Bay or Weapons Facility."""
 import argparse
 from pathlib import Path
 import re
@@ -7,7 +7,7 @@ import numpy as np
 from PIL import Image
 
 
-def check(root, baseline):
+def check(root, baseline, dry_area_planes=0):
     draws = (root / 'draws.txt').read_text().splitlines()
     records = [i for i, line in enumerate(draws) if line[:1].isdigit()]
     # The interactive river samples the pre-water depth at t1 and the stencil alias at t3.
@@ -36,6 +36,16 @@ def check(root, baseline):
     print(root, draws[water])
     bed, surface = depth(1), depth(3)
     mask = surface[:, :, 0] < bed[:, :, 0]
+    if dry_area_planes:
+        # TU1 submits both ocean passes here. Pirate Bay enables one boundary and
+        # the Weapons Facility uses two. A missing ocean mesh must not pass this test.
+        for shader in ('0987b9cc4aaa8919', '9fa29d2d3b2322e1'):
+            i = next(i for i in records if f'ps {shader}' in draws[i])
+            assert any(f'clip {0x80000 | dry_area_planes:08X}' in line
+                       for line in draws[i + 1:i + 5]), draws[i]
+        print('Water pixels on dry ground', mask.sum())
+        assert not mask.any(), 'Ocean visible on dry ground. Check that open water is out of frame.'
+        return
     assert mask.sum() >= 5000, 'Aim at a larger portion of the river'
     if not baseline:
         ids = np.rint(surface[:, :, 1][mask] * 255)
@@ -66,6 +76,11 @@ def check(root, baseline):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('frame', type=Path)
-    parser.add_argument('--baseline', action='store_true')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--baseline', action='store_true', help='Original single-channel river depth capture')
+    mode.add_argument('--dry-dock', dest='dry_area_planes', action='store_const', const=0x01,
+                      help='Mission 6 bridge facing the grounded boat and containers, harbor out of view')
+    mode.add_argument('--shipyard', dest='dry_area_planes', action='store_const', const=0x03,
+                      help='Mission 15 starting shipyard, looking down at the hull supports or stairs')
     args = parser.parse_args()
-    check(args.frame, args.baseline)
+    check(args.frame, args.baseline, args.dry_area_planes)

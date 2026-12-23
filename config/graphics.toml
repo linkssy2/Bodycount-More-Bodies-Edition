@@ -28,6 +28,8 @@ D3DQuery_Issue                   = 0x822C5630
 
 [layout]
 # Fields that differ from the 20764 SDK layout.
+# 82DBA728 writes the ocean boundary here, six float4s before Reg2000.
+Device_ClipPlanes = 0x2820
 Device_VertexDeclaration = 0x2F58
 Device_IndexBuffer = 0x318C
 Device_RenderTargets = 0x3190

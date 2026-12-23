@@ -489,6 +489,19 @@ def lobby_legends(groups, disc, tu):
     return groups
 
 
+def low_health(data):
+    # DeathVin follows missing health. Keep the first half of the curve intact.
+    # TU1 divides alpha by 255 as a float, with a peak of 295 on disc.
+    hud = ET.fromstring(data)
+    clip = hud.find("./DrawLayer/AgcComposite[@shortName='DeathVin']/"
+                    "AnimationClip[@type='mutable'][@sectionID='player0'][@entryID='DeathVin']")
+    if clip is None or [key.get("time") for key in clip] != ["0.1", "0.3", "0.5", "0.8", "1.0"]:
+        raise ValueError("Unexpected Bodycount low-health animation")
+    clip[3].attrib.update(scale="1.04, 1.04", alpha="285")
+    clip[4].set("alpha", "350")
+    return ET.tostring(hud)
+
+
 def main():
     put("config_platform.dat", platform_config(), OUT.parent / "platform")
 
@@ -601,6 +614,8 @@ def main():
     put("gui_composite_groups.xml", groups)
     hud = Path("composite_groups/hud/hud_lower_right.xml")
     put(hud, timing_label((disc / hud).read_bytes()))
+    hits = Path("composite_groups/hud/hud_hit_indicators.xml")
+    put(hits, low_health((disc / hits).read_bytes()))
     put("composite_groups/hud/hud_prompts.xml", reload_hud())
     put("composite_groups/hud/pc_osb.xml", osb_hud())
     for name, data in reticles():

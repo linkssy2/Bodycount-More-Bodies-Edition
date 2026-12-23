@@ -33,7 +33,8 @@ RUNTIME = ("Bodycount.exe", "Bodycount.dll", "avcodec-62.dll", "avutil-60.dll",
            "swresample-6.dll", "dxcompiler.dll", "dxil.dll")
 GUI = ("gui_composite_groups.xml", "menus/in_game/pc_menus.xml", "menus/front_end/front_end_menus.xml",
        "composite_groups/hud/hud_prompts.xml", "composite_groups/hud/pc_osb.xml",
-       "composite_groups/hud/hud_lower_right.xml", "composite_groups/screens/front_end/pc_main.xml",
+       "composite_groups/hud/hud_lower_right.xml", "composite_groups/hud/hud_hit_indicators.xml",
+       "composite_groups/screens/front_end/pc_main.xml",
        *(f"composite_groups/hud/crosshairs/{name}Xhair.xml" for name in ("generic", "shotgun", "target")),
        *(f"localisation/database/xbox360/language/language_{lang}.lng"
          for lang in ("english", "french", "german", "italian", "spanish")),

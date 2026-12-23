@@ -99,6 +99,7 @@ if __name__ == '__main__':
         (0x463B4, 0x47140, f'{LANGUAGE}/language_blackboard.lng'),
     ], LOCAL)
     extract(segment(DISC / 'x360_000.034', '7d62e32f92b92d580676536268c847bedfc545f0cece6075d31ce7fcc9363047'), [
+        (0x753486, 0x753E08, 'composite_groups/hud/hud_hit_indicators.xml'),
         (0x753E08, 0x754B18, 'composite_groups/hud/hud_lower_right.xml'),
         (0x76E87A, 0x76EF30, f'{front}/first_time_setup.xml'),
         (0x76EF30, 0x76FACB, f'{front}/main_menu.xml'),

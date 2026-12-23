@@ -49,6 +49,24 @@ inline uint32_t Be32(const uint8_t* p) {
 // GPU addresses are physical, read through the 4 KB page window
 inline const uint8_t* Guest(uint32_t address) { return mem::Base() + mem::VirtualFromPhysical(address); }
 
+// Three bits per component in the fetch and pass shaders, 4 selects zero and 5 selects one.
+constexpr uint32_t kIdentitySwizzle = 0 | 1 << 3 | 2 << 6 | 3 << 9;
+constexpr uint32_t kRedBlueSwizzle = 2 | 1 << 3 | 0 << 6 | 3 << 9;
+
+inline uint32_t Swizzle(const xenos::TextureFetch& t, bool depth_stencil = false) {
+    uint32_t map = uint32_t(t.swizzle[0]) | uint32_t(t.swizzle[1]) << 3 | uint32_t(t.swizzle[2]) << 6 |
+                   uint32_t(t.swizzle[3]) << 9;
+    if (depth_stencil) {
+        // Bodycount reconstructs D24 from RGB. Replicate the full depth from R.
+        if (t.format == xenos::TexFormat::k_24_8 && map == (0 | 1 << 3 | 5 << 6 | 5 << 9))
+            return 5 << 9;
+        // Its BGRA alias reads the normalized stencil ID in G through blue.
+        if (t.format == xenos::TexFormat::k_8_8_8_8 && map == kRedBlueSwizzle)
+            return 4 | 4 << 3 | 1 << 6 | 5 << 9;
+    }
+    return map;
+}
+
 // render target formats (RB_COLOR_INFO), held in the closest host format with at least their range
 inline DXGI_FORMAT ColorFormat(uint32_t f) {
     switch (f) {
