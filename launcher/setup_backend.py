@@ -27,6 +27,8 @@ ASSETS = SOURCES / "installed" if PORTABLE else SOURCES
 READY = ".bodycount-ready-v1.json"
 PENDING = ROOT / "support/.prepare-required"
 OVERLAYS = ROOT / "support/.bodycount-overlays-v1.json"
+# The 0.1.1 generator already produced the same filename, without the viewport fit.
+HUD_011 = "24c43f3578df79331eea70dfb660511b09d3893d9eb25b75ab8bf1e62614999d"
 BUILD = ROOT / ("game" if PORTABLE else "out/build/release")
 ISO = ROOT / "Bodycount (USA, Europe) (En,Fr,De,Es,It).iso"
 RUNTIME = ("Bodycount.exe", "Bodycount.dll", "avcodec-62.dll", "avutil-60.dll",
@@ -35,6 +37,7 @@ GUI = ("gui_composite_groups.xml", "menus/in_game/pc_menus.xml", "menus/front_en
        "composite_groups/hud/hud_prompts.xml", "composite_groups/hud/pc_osb.xml",
        "composite_groups/hud/hud_lower_right.xml", "composite_groups/hud/hud_hit_indicators.xml",
        "composite_groups/screens/front_end/pc_main.xml",
+       "composite_groups/screens/in_game/combat_console/combat_console.xml",
        *(f"composite_groups/hud/crosshairs/{name}Xhair.xml" for name in ("generic", "shotgun", "target")),
        *(f"localisation/database/xbox360/language/language_{lang}.lng"
          for lang in ("english", "french", "german", "italian", "spanish")),
@@ -245,6 +248,13 @@ def run(*command, cwd=ROOT):
         raise ValueError(f"{command[0]} failed with exit code {result.returncode}")
 
 
+def overlay_record():
+    record = json.loads(OVERLAYS.read_bytes()) if local(OVERLAYS).is_file() else {}
+    if not isinstance(record, dict):
+        raise ValueError(f"Invalid PC file record. Check {OVERLAYS}")
+    return record
+
+
 def prepare_pc(pc, files, progress, upgrading=False):
     # Portable setup keeps extracted inputs private. Only an upgrade may
     # replace files, and only if they still match our last generated output.
@@ -258,9 +268,7 @@ def prepare_pc(pc, files, progress, upgrading=False):
         output = Path(temp) / "pc"
         for name, expected in files.items():
             checked(output / name, expected)
-        previous = json.loads(OVERLAYS.read_bytes()) if upgrading and local(OVERLAYS).is_file() else {}
-        if not isinstance(previous, dict):
-            raise ValueError(f"Invalid PC file record. Check {OVERLAYS}")
+        previous = overlay_record() if upgrading else {}
         generated = {}
         pending = []
         for name in (*files, *(f"gui/{name}" for name in GUI)):
@@ -324,6 +332,12 @@ def prepare_assets(args, progress, upgrading=False):
     progress(86, "Checking PC menus and mission data")
     pc = local(ASSETS / "pc")
     missing_pc = missing(pc, files["pc"])
+    # Manual ZIP upgrades have no pending flag. Check the last generated hash
+    # so retries work and prepare_pc still protects any local edits.
+    if PORTABLE and not upgrading and overlay_record().get("gui/composite_groups/hud/hud_hit_indicators.xml") == HUD_011:
+        if not prepare:
+            raise ValueError("Choose Prepare game to refresh the low-health HUD.")
+        upgrading = True
     generated = None
     if prepare and (upgrading or missing_pc or missing(pc / "gui", GUI)
                     or PORTABLE and not local(OVERLAYS).is_file()):

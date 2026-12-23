@@ -109,6 +109,7 @@ if __name__ == '__main__':
         (0x7801CC, 0x78319F, f'{front}/multiplayer/mp_tdm_public_lobby.xml'),
         (0x78FEB1, 0x7905A0, f'{pause}/pause_menu.xml'),
         (0x7905A0, 0x790BCB, f'{pause}/pause_options.xml'),
+        (0x796845, 0x797868, f'{pause}/combat_console/combat_console.xml'),
     ], LOCAL)
     extract(segment(DISC / 'x360_000.035', '70281a3b0bca62477cd1eb654d19ba54fec8820430427eb8096fa8a82ff58280'), [
         (0x12D296, 0x13E73D, f'{LANGUAGE}/language_french.lng'),

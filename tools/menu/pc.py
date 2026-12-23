@@ -493,13 +493,64 @@ def low_health(data):
     # DeathVin follows missing health. Keep the first half of the curve intact.
     # TU1 divides alpha by 255 as a float, with a peak of 295 on disc.
     hud = ET.fromstring(data)
-    clip = hud.find("./DrawLayer/AgcComposite[@shortName='DeathVin']/"
-                    "AnimationClip[@type='mutable'][@sectionID='player0'][@entryID='DeathVin']")
+    border = hud.find("./DrawLayer/AgcComposite[@shortName='DeathVin']")
+    if border is None:
+        raise ValueError("Missing Bodycount low-health border")
+    clip = border.find("./AnimationClip[@type='mutable'][@sectionID='player0'][@entryID='DeathVin']")
     if clip is None or [key.get("time") for key in clip] != ["0.1", "0.3", "0.5", "0.8", "1.0"]:
         raise ValueError("Unexpected Bodycount low-health animation")
     clip[3].attrib.update(scale="1.04, 1.04", alpha="285")
     clip[4].set("alpha", "350")
+
+    # Keep health on the parent. Fit just the four corners to the gameplay viewport.
+    corners = border.findall("./AgcComposite[@texture='hud.blood_effects']")
+    if len(corners) != 4:
+        raise ValueError("Unexpected Bodycount low-health artwork")
+    fit = ET.SubElement(border, "AgcComposite", shortName="pcBloodFit")
+    aspect = ET.SubElement(fit, "AnimationClip", type="mutable", sectionID="pcVideo", entryID="pcBloodFit")
+    for time, scale in (("0", "1, 5"), ("4", "1, 1"), ("8", "5, 1")):
+        ET.SubElement(aspect, "Keyframe", time=time, scale=scale)
+    for corner in corners:
+        # Skip the clear notch in the last three rows and keep the mirrored
+        # join one texel inside the atlas region to avoid filter bleed.
+        x, y, width, height = map(int, corner.attrib["textureRegion"].split(","))
+        if (x, width) not in ((0, 540), (540, -540)) or (y, height) not in ((2, 268), (270, -268)):
+            raise ValueError("Unexpected Bodycount blood texture bounds")
+        x, width = (0, 539) if width > 0 else (539, -539)
+        y, height = (2, 265) if height > 0 else (267, -265)
+        corner.set("textureRegion", f"{x}, {y}, {width}, {height}")
+        border.remove(corner)
+        fit.append(corner)
     return ET.tostring(hud)
+
+
+def combat_console(data):
+    screen = ET.fromstring(data)
+
+    def sprite(name):
+        node = screen.find(f".//AgcComposite[@shortName='{name}']")
+        if node is None or node.get("texture") != "hud.med_top_down_03":
+            raise ValueError(f"Unexpected Bodycount tablet sprite {name}")
+        return node
+
+    # The glove crosses two tiles. Keep each vertical join half a texel
+    # inside its artwork so filtering cannot pick up the transparent gutter.
+    sprite("left_border").set("textureRegion", "2, 170, 287.5, 720")
+    sprite("top_border").set("textureRegion", "2.5, 2, 791, 133")
+    sprite("right_border").set("textureRegion", "298.5, 146, 115.5, 596")
+    sprite("bottom_border").set("textureRegion", "130.5, 2, 791, 52")
+
+    # The blue reflection was cut off at U=628. Spread just the texture's
+    # final fade across the fingertip, keeping both pieces on the same pulse.
+    glow = sprite("handGlow")
+    texture = glow.attrib.pop("texture")
+    origin = glow.attrib.pop("origin")
+    del glow.attrib["textureRegion"], glow.attrib["size"]
+    for name, x, width, u, span in (("hand", 0, 242, 464, 162), ("tip", 242, 16, 626, 5)):
+        ET.SubElement(glow, "AgcComposite", shortName=name, position=f"{x}, 0",
+                      size=f"{width}, 540", origin=origin, texture=texture,
+                      textureRegion=f"{u}, 492, {span}, 358")
+    return ET.tostring(screen, encoding="utf-8")
 
 
 def main():
@@ -616,6 +667,8 @@ def main():
     put(hud, timing_label((disc / hud).read_bytes()))
     hits = Path("composite_groups/hud/hud_hit_indicators.xml")
     put(hits, low_health((disc / hits).read_bytes()))
+    tablet = SCREENS / "in_game/combat_console/combat_console.xml"
+    put(tablet, combat_console((disc / tablet).read_bytes()))
     put("composite_groups/hud/hud_prompts.xml", reload_hud())
     put("composite_groups/hud/pc_osb.xml", osb_hud())
     for name, data in reticles():

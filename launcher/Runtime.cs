@@ -73,7 +73,8 @@ namespace MoreBodies
             @"pc\platform\config_platform.dat", @"pc\mission\x360_000.040",
             @"pc\gui\menus\in_game\pc_menus.xml", @"pc\gui\gui_composite_groups.xml",
             @"pc\gui\composite_groups\hud\hud_prompts.xml", @"pc\gui\composite_groups\hud\pc_osb.xml",
-            @"pc\gui\composite_groups\hud\hud_hit_indicators.xml"
+            @"pc\gui\composite_groups\hud\hud_hit_indicators.xml",
+            @"pc\gui\composite_groups\screens\in_game\combat_console\combat_console.xml"
         };
 
         static bool Present(string dir, string name)

@@ -85,6 +85,14 @@ void BodycountKeyedReticle(PPCContext& ctx, uint8_t* base) {
 }
 
 bool BodycountFrameClip(PPCContext& ctx, uint8_t* base) {
+    if (uint32_t(ctx.r[4]) == Id("pcVideo") && uint32_t(ctx.r[5]) == Id("pcBloodFit")) {
+        // Undo the centered HUD fit only on the vignette. Frame 4 is neutral.
+        const float ratio = bodycount::look::PresentAspect() / (16.f / 9.f);
+        const float offset = ratio < 1.f ? 1.f - 1.f / ratio : ratio - 1.f;
+        PPC_STF32(ctx.r[6], 4.f + offset);
+        ctx.r[3] = 1;
+        return true;
+    }
     if (uint32_t(ctx.r[4]) == Id("pcVideo") && uint32_t(ctx.r[5]) == Id("pcFov")) {
         PPC_STF32(ctx.r[6], bodycount::look::Fov());
         ctx.r[3] = 1;

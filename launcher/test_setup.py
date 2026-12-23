@@ -371,6 +371,35 @@ class SetupTests(unittest.TestCase):
             self.assertEqual(json.loads(backend.OVERLAYS.read_bytes())[f"gui/{name}"],
                              hashlib.sha256(version).hexdigest())
 
+    def test_manual_upgrade_refreshes_only_unmodified_blood_hud(self):
+        backend, marker, save, _ = self.portable_install()
+        name = "composite_groups/hud/hud_hit_indicators.xml"
+        backend.GUI = (name,)
+        installed = backend.ASSETS / "pc/gui" / name
+        backend.HUD_011 = backend.digest(installed)
+        backend.OVERLAYS.write_text(json.dumps({"gui/" + name: backend.HUD_011}))
+
+        def generate(*command, cwd):
+            target = Path(cwd) / "pc/gui" / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(b"fitted")
+
+        backend.run = generate
+        args = SimpleNamespace(action="verify", game=None, update=None)
+        with self.assertRaisesRegex(ValueError, "Prepare game"):
+            backend.setup(args, lambda *_: None)
+        args.action = "prepare"
+        installed.write_bytes(b"mod")
+        with self.assertRaisesRegex(ValueError, "Local changes"):
+            backend.setup(args, lambda *_: None)
+        self.assertEqual(installed.read_bytes(), b"mod")
+        installed.write_bytes(b"menu")
+        backend.setup(args, lambda *_: None)
+        self.assertEqual(installed.read_bytes(), b"fitted")
+        self.assertEqual(backend.overlay_record()["gui/" + name], backend.digest(installed))
+        self.assertTrue(marker.exists())
+        self.assertEqual(save.read_bytes(), b"save")
+
     def test_upgrade_requires_provenance_and_rechecks_before_replace(self):
         backend = self.portable()
         backend.GUI = ("one.xml",)

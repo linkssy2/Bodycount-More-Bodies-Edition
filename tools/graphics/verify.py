@@ -253,11 +253,30 @@ groups = (gui / "gui_composite_groups.xml").read_text()
 assert groups.count('pathAndFilename="hud/hud_hit_indicators.xml"') == 1
 hits = ET.parse(gui / "composite_groups/hud/hud_hit_indicators.xml")
 border = hits.find("./DrawLayer/AgcComposite[@shortName='DeathVin']")
-assert len(border.findall("./AgcComposite[@texture='hud.blood_effects']")) == 4
+fit = border.find("./AgcComposite[@shortName='pcBloodFit']")
+corners = fit.findall("./AgcComposite[@texture='hud.blood_effects']")
+assert [(q.get("shortName"), q.get("textureRegion")) for q in corners] == [
+    ("lowerLeft", "0, 2, 539, 265"), ("upperLeft", "0, 267, 539, -265"),
+    ("upperRight", "539, 267, -539, -265"), ("lowerRight", "539, 2, -539, 265")]
+assert all(q.get("size") == "640, 360" for q in corners)
+aspect_clip = fit.find("./AnimationClip[@type='mutable'][@sectionID='pcVideo'][@entryID='pcBloodFit']")
+assert [(k.get("time"), k.get("scale")) for k in aspect_clip] == [
+    ("0", "1, 5"), ("4", "1, 1"), ("8", "5, 1")]
 warning = border.find("./AnimationClip[@type='mutable'][@sectionID='player0'][@entryID='DeathVin']")
 assert [(k.get("time"), k.get("scale"), k.get("alpha")) for k in warning] == [
     ("0.1", "1.4, 1.4", "0"), ("0.3", "1.3, 1.3", "90"), ("0.5", "1.2, 1.2", "180"),
     ("0.8", "1.04, 1.04", "285"), ("1.0", "1.0, 1.0", "350")]
+tablet = ET.parse(gui / "composite_groups/screens/in_game/combat_console/combat_console.xml")
+for name, region in (("left_border", "2, 170, 287.5, 720"), ("top_border", "2.5, 2, 791, 133"),
+                     ("right_border", "298.5, 146, 115.5, 596"), ("bottom_border", "130.5, 2, 791, 52")):
+    assert tablet.find(f".//AgcComposite[@shortName='{name}']").get("textureRegion") == region
+glow = tablet.find(".//AgcComposite[@shortName='handGlow']")
+assert glow.get("texture") is None and glow.get("position") == "145, 20"
+assert [(k.get("time"), k.get("alpha")) for k in glow.find("./AnimationClip[@loop='true']")] == [
+    ("0.0", "150"), ("0.05", "200"), ("0.1", "150")]
+assert [(q.get("position"), q.get("size"), q.get("textureRegion")) for q in
+        glow.findall("./AgcComposite[@texture='hud.med_top_down_03']")] == [
+    ("0, 0", "242, 540", "464, 492, 162, 358"), ("242, 0", "16, 540", "626, 492, 5, 358")]
 assert groups.count('pathAndFilename="hud/pc_osb.xml"') == 1
 meter = ET.parse(gui / "composite_groups/hud/pc_osb.xml")
 for perk, level, region in (("adren", "body", "98, 26"), ("ammo", "belt", "130, 26"),

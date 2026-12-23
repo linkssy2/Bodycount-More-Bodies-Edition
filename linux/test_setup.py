@@ -109,6 +109,8 @@ class LinuxSetup(unittest.TestCase):
         self.assertTrue(self.menu.exists())
         self.assertFalse(frontend.ready())
         put(self.installed / "pc/gui/composite_groups/hud/hud_hit_indicators.xml", b"<xml/>")
+        self.assertFalse(frontend.ready())
+        put(self.installed / "pc/gui/composite_groups/screens/in_game/combat_console/combat_console.xml", b"<xml/>")
         self.assertEqual(frontend.ready(), identity)
         self.pending.touch()
         self.assertFalse(frontend.ready())

@@ -2,7 +2,7 @@
 
 An unofficial native PC recompilation of **Bodycount**, built on [TGP482’s Xbox360XEXRecomp](https://github.com/TGP482/Xbox360XEXRecomp). Play the campaign with a mouse and keyboard, or jump straight into any of the 17 missions in Bodycount Mode.
 
-**[Downloads](https://github.com/linkssy2/Bodycount-More-Bodies-Edition/releases)** · **[Installation](docs/INSTALL.md)** · **[Controls](CONTROLS.md)** · **[0.1.1 release notes](https://github.com/linkssy2/Bodycount-More-Bodies-Edition/releases/tag/v0.1.1)** · **[Credits](docs/CREDITS.md)**
+**[Downloads](https://github.com/linkssy2/Bodycount-More-Bodies-Edition/releases)** · **[Installation](docs/INSTALL.md)** · **[Controls](CONTROLS.md)** · **[0.1.2 release notes](https://github.com/linkssy2/Bodycount-More-Bodies-Edition/releases/tag/v0.1.2)** · **[Credits](docs/CREDITS.md)**
 
 [![Street firefight with the in-game graph showing 101.1 FPS, 9.9 ms and Unlimited](docs/images/street-5k.jpg)](docs/images/street-5k.jpg)
 
@@ -11,7 +11,9 @@ An unofficial native PC recompilation of **Bodycount**, built on [TGP482’s Xbo
 > [!IMPORTANT]
 > **Bring your own Bodycount Xbox 360 disc image or extracted disc, plus Title Update 1.** Setup checks both and builds the game module locally. The downloads contain no playable game data. Back up existing saves before updating.
 
-**Version 0.1.1** fixes water clipping through the ground in Missions 6 and 15 and makes the blood effect easier to see at critical health. **Windows 0.1 requires a one-time manual update** because its bundled updater cannot reach GitHub. Follow the [upgrade instructions](https://github.com/linkssy2/Bodycount-More-Bodies-Edition/releases/tag/v0.1.1) and run **Game files → Prepare game** once.
+**Version 0.1.2** fixes gaps in the low-health effect on 16:10 and ultrawide displays and removes the seam on the glove in the Tab menu.
+
+On Windows 0.1.1, choose **Settings → Check for updates**, then **Install v0.1.2 and restart**. After the launcher restarts, run **Game files → Prepare game** once. For Windows 0.1, native Linux or a launcher that can't reach GitHub, follow the [manual update instructions](https://github.com/linkssy2/Bodycount-More-Bodies-Edition/releases/tag/v0.1.2).
 
 ## Start playing
 
