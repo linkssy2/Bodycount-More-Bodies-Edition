@@ -31,7 +31,7 @@ def python_files():
                  "vcruntime140.dll", "vcruntime140_1.dll"):
         yield name, base / name
     for name in ("_bz2.pyd", "_ctypes.pyd", "_hashlib.pyd", "_lzma.pyd", "_socket.pyd", "_ssl.pyd",
-                 "libcrypto-3-x64.dll", "libffi-8.dll", "libssl-3-x64.dll", "pyexpat.pyd", "select.pyd",
+                 "libcrypto-3.dll", "libffi-8.dll", "libssl-3.dll", "zlib1.dll", "pyexpat.pyd", "select.pyd",
                  "unicodedata.pyd"):
         yield "DLLs/" + name, base / "DLLs" / name
     if (base / "python312._pth").read_text("ascii").splitlines() != ["DLLs", "Lib", "."]:

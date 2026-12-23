@@ -12,7 +12,7 @@ foreach ($name in 'LICENSE.txt','python.exe','python3.dll','python312.dll','vcru
     Copy-Item -LiteralPath "$PythonHome\$name" -Destination $target -Force
 }
 foreach ($name in '_bz2.pyd','_ctypes.pyd','_hashlib.pyd','_lzma.pyd','_socket.pyd','_ssl.pyd',
-    'libcrypto-3-x64.dll','libffi-8.dll','libssl-3-x64.dll','pyexpat.pyd','select.pyd','unicodedata.pyd') {
+    'libcrypto-3.dll','libffi-8.dll','libssl-3.dll','zlib1.dll','pyexpat.pyd','select.pyd','unicodedata.pyd') {
     Copy-Item -LiteralPath "$PythonHome\DLLs\$name" -Destination "$target\DLLs" -Force
 }
 Get-ChildItem -LiteralPath "$PythonHome\Lib" -Filter '*.py' -File | Copy-Item -Destination "$target\Lib" -Force
@@ -25,5 +25,5 @@ foreach ($package in 'collections','concurrent','ctypes','email','encodings','ht
     }
 }
 Set-Content -LiteralPath "$target\python312._pth" -Encoding ascii -Value @('DLLs','Lib','.')
-& "$target\python.exe" -B -c 'import hashlib, ssl, zipfile, xml.etree.ElementTree as ET; ET.fromstring("<menu/>")'
+& "$target\python.exe" -I -B -c 'import hashlib, ssl, zipfile, xml.etree.ElementTree as ET; ET.fromstring("<menu/>"); ssl.create_default_context()'
 if ($LASTEXITCODE) { throw 'The staged Python failed its setup dependency check.' }

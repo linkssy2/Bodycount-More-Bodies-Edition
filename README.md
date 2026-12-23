@@ -11,7 +11,7 @@ An unofficial native PC recompilation of **Bodycount**, built on [TGP482’s Xbo
 > [!IMPORTANT]
 > **Bring your own Bodycount Xbox 360 disc image or extracted disc, plus Title Update 1.** Setup checks both and builds the game module locally. The downloads contain no playable game data. Back up existing saves before updating.
 
-**Version 0.1.1** fixes water clipping through the ground in Missions 6 and 15 and makes the blood effect easier to see at critical health. Updating from 0.1 on Windows? Open **Settings → Check for updates**, then choose **Install v0.1.1 and restart**. Run **Game files → Prepare game** once after updating.
+**Version 0.1.1** fixes water clipping through the ground in Missions 6 and 15 and makes the blood effect easier to see at critical health. **Windows 0.1 requires a one-time manual update** because its bundled updater cannot reach GitHub. Follow the [upgrade instructions](https://github.com/linkssy2/Bodycount-More-Bodies-Edition/releases/tag/v0.1.1) and run **Game files → Prepare game** once.
 
 ## Start playing
 
