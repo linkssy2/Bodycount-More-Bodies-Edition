@@ -19,6 +19,7 @@ The launcher checks the Windows runtime and key assets, including both XEX hashe
 
 ## Settings and shortcuts
 
+- **Game language** changes the language on the next game launch. With the game closed, use the arrows or D-pad to choose Auto, English, Français, Deutsch, Español or Italiano. Auto follows the system language and falls back to English. Direct play reads the same choice from the game's `settings.toml`.
 - **Reduce motion** pauses the original artwork. The launcher also respects the Windows animation and high contrast preferences. The animated background, spinning reticle and menu animation pause in the background and during gameplay.
 - **Minimize on play** is on by default. The launcher returns when the game exits.
 - **Skip intro** is off by default. With the normal PC input configuration it advances the opening logo and Press Start. Legal notices, setup, save prompts and story scenes still play.

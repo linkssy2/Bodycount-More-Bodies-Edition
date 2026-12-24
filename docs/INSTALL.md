@@ -44,6 +44,10 @@ Place the ISO and Title Update 1 ZIP or raw update in `assets/`. Choose **Instal
 
 See the [Linux reference](LINUX.md) for the native package details. Testing so far covers setup, launch, audio output and menu input under WSL with software Vulkan.
 
+## Game language
+
+Close the game and open **Settings → Game language** in the launcher. Choose **Auto**, **English**, **Français**, **Deutsch**, **Español** or **Italiano**. The selection applies to text and dialogue the next time you play. Auto uses a supported system language and falls back to English.
+
 ## RecompLauncher
 
 Import the `recomplauncher.json` at the root of the **extracted platform package**. Select the same two inputs, run preparation, then choose **Play**. Close the standalone launcher before playing through the manager. Both paths share the same installation and profile.
@@ -73,3 +77,5 @@ The profile folders may contain personal information. Keep them private. When mo
 | Surround output sounds wrong | Try **Game Mix → Surround** and **Speaker Output → Auto**. The original 5.1 mix is mapped to the available speakers. |
 
 For an installation failure on Windows, inspect `game/logs/compile.log` if present. Remove personal paths and account details before sharing an excerpt.
+
+If Linux treats a copied Windows save as a new profile, back up both copies first. In testing, converting only the copied `.content` text file to Unix (LF) line endings restored **Resume Campaign**. Keep the original save and profile files unchanged.

@@ -111,6 +111,11 @@ namespace MoreBodies
             ui.Gamepad(pad.Input(0, 0, -22000), true);
             Require(ui.Find<CheckBox>("Minimize").IsFocused && ui.Window.ForceCursor, "Stick handoff");
             Require(pad.Input(0, 0, -17000) == Key.None && pad.Input(0, 0, -21000) == Key.None, "Stick jitter");
+            ui.Gamepad(Key.Down, true);
+            ui.Gamepad(Key.Down, true);
+            Require(ui.Find<Button>("Language").IsFocused, "Game language controller focus");
+            ui.Gamepad(Key.Up, true);
+            Require(ui.Find<CheckBox>("Skip").IsFocused, "Leave language selector");
             ui.Gamepad(pad.Input(0x2000, 0, -22000), true);
             Require(settings.IsVisible && settings.IsDefault, "B while stick held");
             ui.Window.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left) {

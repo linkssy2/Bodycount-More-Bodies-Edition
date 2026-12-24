@@ -70,6 +70,45 @@ class LinuxSetup(unittest.TestCase):
             patches.start()
             self.addCleanup(patches.stop)
 
+    def test_game_language_selection(self):
+        path = self.root / "settings.toml"
+        self.assertEqual(frontend.language_setting()[2], 0)
+        self.assertFalse(path.exists())
+        frontend.save_language(4)
+        self.assertEqual(path.read_bytes(), b"language = 4\n")
+        original = b"vsync = true\r\n  language = 4  # persisted\r\n[profile]\r\nlanguage = 1\r\n"
+        path.write_bytes(original)
+        for value, name in ((1, "English"), (4, "Français"), (3, "Deutsch"), (5, "Español"),
+                            (6, "Italiano"), (0, "Auto")):
+            self.assertEqual(frontend.LANGUAGES[value], name)
+            frontend.save_language(value)
+            self.assertEqual(frontend.language_setting()[2], value)
+            self.assertEqual(path.read_bytes(), original.replace(b"4", str(value).encode()))
+        path.write_bytes(b"fps_cap = 120\n[profile]\nlanguage = 3\n")
+        frontend.save_language(4)
+        self.assertEqual(path.read_bytes(), b"language = 4\nfps_cap = 120\n[profile]\nlanguage = 3\n")
+
+    def test_language_write_preserves_settings_on_error(self):
+        original = b"language = 6\n"
+        path = put(self.root / "settings.toml", original)
+        with frontend.launcher_lock(), self.assertRaisesRegex(ValueError, "already running"):
+            frontend.save_language(0)
+        with self.assertRaises(ValueError):
+            frontend.save_language(2)
+        with patch.object(Path, "replace", side_effect=OSError()), self.assertRaises(OSError):
+            frontend.save_language(3)
+        self.assertEqual(path.read_bytes(), original)
+        for invalid in (b"language = 'bad'\n", b"language = 1\nlanguage = 3\n"):
+            path.write_bytes(invalid)
+            with self.assertRaises(ValueError):
+                frontend.save_language(0)
+            self.assertEqual(path.read_bytes(), invalid)
+        other = path.rename(self.root / "other.toml")
+        path.symlink_to(other)
+        with self.assertRaisesRegex(ValueError, "regular file"):
+            frontend.save_language(0)
+        self.assertTrue(path.is_symlink())
+
     def test_legacy_files_offer_prepare_without_source_media(self):
         identity = {"format": 1, "title": "434D0839", "image_sha1": backend.TU1}
         old = put(self.sources / backend.READY, json.dumps(identity).encode())

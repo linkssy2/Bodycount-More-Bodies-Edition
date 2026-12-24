@@ -2,6 +2,7 @@
 """Launch the native Vulkan port or prepare Bodycount and Title Update 1."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 import ctypes
 import fcntl
 import hashlib
@@ -10,6 +11,7 @@ import math
 import os
 from pathlib import Path
 import random
+import re
 import subprocess
 import sys
 import tempfile
@@ -25,6 +27,7 @@ INSTALLED = ROOT / "assets/installed"
 MARKER = INSTALLED / ".bodycount-ready-v1.json"
 HOST = ROOT / "Bodycount"
 MODULE = ROOT / "Bodycount.so"
+LANGUAGES = {0: "Auto", 1: "English", 4: "Français", 3: "Deutsch", 5: "Español", 6: "Italiano"}
 
 
 def read_json(path):
@@ -77,13 +80,53 @@ def source_stamp(manual=()):
     return tuple(sorted(entries))
 
 
-def launch():
-    # Hold the same lock as setup for the game's lifetime, even if the GUI exits.
+@contextmanager
+def launcher_lock():
     with os.fdopen(os.open(ROOT / ".launcher.lock", os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600), "w") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             raise ValueError("Bodycount or setup is already running.") from None
+        yield lock
+
+
+def language_setting():
+    path = ROOT / "settings.toml"
+    if path.is_symlink() or (path.exists() and not path.is_file()):
+        raise ValueError("settings.toml must be a regular file.")
+    try:
+        data = path.read_bytes().decode("utf-8-sig")
+    except FileNotFoundError:
+        data = ""
+    # The game writes flat TOML. Limit edits to the top level and preserve comments and line endings.
+    root = re.split(r"(?m)^[ \t]*\[", data, maxsplit=1)[0]
+    matches = list(re.finditer(r"""(?m)^[ \t]*(?:language|'language'|"language")[ \t]*=[ \t]*([^#\r\n]*)""", root))
+    if len(matches) > 1 or (matches and not re.fullmatch(r"[+-]?[0-9]+[ \t]*", matches[0][1])):
+        raise ValueError("Check the language entry in settings.toml.")
+    match = matches[0] if matches else None
+    return data, match, int(match[1]) if match else 0
+
+
+def save_language(value):
+    if value not in LANGUAGES:
+        raise ValueError("Unsupported game language.")
+    with launcher_lock():
+        data, match, _ = language_setting()
+        if match:
+            start = match.start(1)
+            data = data[:start] + str(value) + data[start + len(match[1].rstrip()):]
+        else:
+            newline = "\r\n" if "\r\n" in data else "\n"
+            data = f"language = {value}" + newline + data
+        with tempfile.TemporaryDirectory(dir=ROOT) as directory:
+            tmp = Path(directory) / "settings.toml"
+            tmp.write_text(data, encoding="utf-8")
+            tmp.replace(ROOT / tmp.name)
+
+
+def launch():
+    # Hold the same lock as setup for the game's lifetime, even if the GUI exits.
+    with launcher_lock() as lock:
         record = ready()
         if not record:
             if existing_files():
@@ -438,6 +481,13 @@ def show(window):
         if name == "home":
             refresh()
             play.grab_focus()
+        elif name == "settings":
+            try:
+                _, _, value = language_setting()
+                show_language(value)
+            except (OSError, ValueError) as error:
+                language.set_label("Unavailable")
+                message(f"Could not read game language. {error}")
         elif name == "files":
             verify_sources()
 
@@ -556,6 +606,49 @@ def show(window):
         info.set_margin_start(24)
         row.add(info)
         settings.add(row)
+
+    current = 0
+
+    def show_language(value):
+        nonlocal current
+        current = value if value in LANGUAGES else 1
+        language.set_label(LANGUAGES[current])
+        language.get_accessible().set_name(f"Game language, {LANGUAGES[current]}")
+
+    def step_language(direction):
+        language.grab_focus()
+        codes = list(LANGUAGES)
+        value = codes[(codes.index(current) + direction) % len(codes)]
+        try:
+            save_language(value)
+        except (OSError, ValueError) as error:
+            message(f"Could not save game language. {error}")
+            return
+        show_language(value)
+        message("Game language saved. It applies the next time you start Bodycount.")
+
+    row = box()
+    row.set_name("preference")
+    description = box(True, 4)
+    description.set_halign(Gtk.Align.START)
+    for text, style_name in (("Game language", "language"),
+                             ("Auto uses your system language when available, otherwise English.", "hint")):
+        line = label(text, style_name)
+        line.set_xalign(0)
+        description.add(line)
+    row.pack_start(description, True, True, 0)
+    previous_language = button("‹", lambda: step_language(-1))
+    next_language = button("›", lambda: step_language(1))
+    previous_language.set_can_focus(False)
+    next_language.set_can_focus(False)
+    previous_language.get_accessible().set_name("Previous game language")
+    next_language.get_accessible().set_name("Next game language")
+    language = button("Auto", lambda: step_language(1))
+    language.set_size_request(136, -1)
+    row.add(previous_language)
+    row.add(language)
+    row.add(next_language)
+    settings.add(row)
 
     files, headline = panel("files", "GAME FILES")
     sources = {}
@@ -761,6 +854,8 @@ def show(window):
         elif key == Gdk.KEY_Return:
             if isinstance(focus, Gtk.Button) and focus.is_sensitive() and focus.get_mapped():
                 focus.clicked()
+        elif focus == language and key in (Gdk.KEY_Left, Gdk.KEY_Right):
+            step_language(-1 if key == Gdk.KEY_Left else 1)
         else:
             backward = key in (Gdk.KEY_Left, Gdk.KEY_Up)
             way = Gtk.DirectionType.TAB_BACKWARD if backward else Gtk.DirectionType.TAB_FORWARD

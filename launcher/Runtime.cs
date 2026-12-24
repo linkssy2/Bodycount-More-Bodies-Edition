@@ -184,7 +184,7 @@ namespace MoreBodies
             return start;
         }
 
-        internal static Process Launch(bool skipIntro = false)
+        internal static T WhileGameIdle<T>(Func<T> action)
         {
             using (var gate = new Mutex(false, @"Local\XEXRecomp.Bodycount.Launch"))
             {
@@ -195,12 +195,19 @@ namespace MoreBodies
                 try
                 {
                     if (IsRunning()) throw new InvalidOperationException("Bodycount is already running.");
-                    string problem = Readiness();
-                    if (problem != null) throw new InvalidOperationException(problem);
-                    return Process.Start(GameStart(skipIntro));
+                    return action();
                 }
                 finally { gate.ReleaseMutex(); }
             }
+        }
+
+        internal static Process Launch(bool skipIntro = false)
+        {
+            return WhileGameIdle(() => {
+                string problem = Readiness();
+                if (problem != null) throw new InvalidOperationException(problem);
+                return Process.Start(GameStart(skipIntro));
+            });
         }
 
 #if LAUNCHER_PORTABLE

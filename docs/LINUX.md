@@ -1,5 +1,9 @@
 # Bodycount • More Bodies Edition for Linux
 
+**Version 0.1.3** adds a game language selector to the launcher. Choose Auto or one of the five supported languages in Settings.
+To update, close the game and launcher, back up `hdd/` and `settings.toml`, then extract the archive over your existing installation.
+Choose **Prepare game** or run `./Bodycount.sh --prepare` once to refresh the menus using your installed files.
+
 This native x86-64-v2 test build uses Vulkan. It includes the host, setup tools, a local compiler, and third-party notices in `licenses/`. Provide your own complete Bodycount disc or ISO and the matching Title Update 1 ZIP for media ID `41DAC51E`. No disc files, title update, compiled game module, or collected shaders are included.
 
 ## Install
@@ -13,6 +17,10 @@ Place your ISO and Title Update 1 ZIP or raw update in `assets/`. Run `./Bodycou
 The launcher plays the original muted title background from your installed disc. It can also read the movie before setup from a supported ISO placed in `assets/`. It checks the movie and caches just that file in `cache/launcher/`. Reduced motion shows a still frame. The built-in artwork remains available without the game.
 
 Setup puts the disc files, applied update, PC menus and shader inputs in `assets/installed`. Choose **Prepare game** to move an earlier installation there. Your ISO and update package stay where you put them.
+
+## Game language
+
+Close the game, open **Settings → Game language** in the launcher and choose **Auto**, **English**, **Français**, **Deutsch**, **Español** or **Italiano**. Auto follows the system language from `LANG` and falls back to English. The launcher saves the choice in `settings.toml` for the next launch.
 
 ## Controller
 

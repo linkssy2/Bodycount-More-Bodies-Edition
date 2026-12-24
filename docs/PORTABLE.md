@@ -11,6 +11,10 @@ For RecompLauncher, import the extracted installation using the root `recomplaun
 
 Place one supported ISO in `assets` or select your disc in **Game files**. The launcher can play the original muted title background before setup. It verifies the movie and caches just that file in `cache/launcher` when reading an ISO. After setup it reads the movie directly from the installed disc. **Reduce motion** shows a still frame. Without a matching source the launcher uses its built-in artwork.
 
+## Game language
+
+With the game closed, open **Settings → Game language** in the launcher. Use the arrows, Left and Right keys or D-pad to choose **Auto**, **English**, **Français**, **Deutsch**, **Español** or **Italiano**. Auto follows your Windows display language and falls back to English. The choice applies on the next launch, including through RecompLauncher.
+
 ## Updating Bodycount
 
 In **Launcher settings**, choose **Check for updates**. Checks use the public GitHub release feed. Private repositories and drafts are unavailable to this check. Install review builds manually. Startup and play work offline. RecompLauncher handles its own updates.
@@ -28,7 +32,7 @@ Choose **Game files → Prepare game** to move an earlier installation into `ass
 | `game/Bodycount.exe`, `game/Bodycount.dll` | Windows host and locally compiled game module |
 | `game/compiler` | Tools and build records for this installation |
 | `game/hdd` | Local profile, saves, achievements and private Guide data |
-| `game/settings.toml`, `game/cache`, `game/logs` | Graphics and input settings, local caches and error logs |
+| `game/settings.toml`, `game/cache`, `game/logs` | Language, graphics and input settings, local caches and error logs |
 | `support/launcher`, `support/payload` | Launcher preferences and bundled setup tools |
 
 To move personal progress, close the game first and back up both installations. Copy your own `game/hdd` and `game/settings.toml` into a fresh installation. The development build keeps those two items under `out/build/release`. Keep private account data on your own machine. Never share a prepared installation with personal data.

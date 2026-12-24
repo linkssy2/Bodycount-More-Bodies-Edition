@@ -245,6 +245,28 @@
        <CheckBox x:Name="Reduce" Content="Reduce motion" Tag="Use a still title screen and turn off launcher animations."/>
        <CheckBox x:Name="Minimize" Content="Minimize on play" Tag="Bring the launcher back when you exit Bodycount."/>
        <CheckBox x:Name="Skip" Content="Skip intro" Tag="Skip the opening logo and Press Start. Story cutscenes still play."/>
+       <Border Background="#66103D69" BorderThickness="1" BorderBrush="#394776A3" Padding="22,0" Margin="0,0,0,7" Height="82">
+        <Grid>
+         <StackPanel VerticalAlignment="Center">
+          <TextBlock Text="Game language" FontSize="21" FontWeight="SemiBold"/>
+          <TextBlock x:Name="LanguageHint" Foreground="{StaticResource Soft}" FontSize="17" Margin="0,2,0,0"
+                     Text="Auto uses your system language when available, otherwise English."/>
+         </StackPanel>
+         <StackPanel x:Name="LanguagePicker" HorizontalAlignment="Right" VerticalAlignment="Center" Orientation="Horizontal">
+          <Button x:Name="PreviousLanguage" Width="44" Height="44" Padding="0" IsTabStop="False" Focusable="False"
+                  AutomationProperties.Name="Previous game language" ToolTip="Previous language">
+           <Path Data="M7,0 L0,7 L7,14" Stroke="{StaticResource Cyan}" StrokeThickness="2.5"/>
+          </Button>
+          <Button x:Name="Language" Content="Auto" Width="148" Height="44" Margin="5,0" Padding="4,0" FontSize="20"
+                  AutomationProperties.Name="{Binding Content, RelativeSource={RelativeSource Self}, StringFormat='Game language {0}'}"
+                  ToolTip="Use Left and Right to change the game language for the next launch."/>
+          <Button x:Name="NextLanguage" Width="44" Height="44" Padding="0" IsTabStop="False" Focusable="False"
+                  AutomationProperties.Name="Next game language" ToolTip="Next language">
+           <Path Data="M0,0 L7,7 L0,14" Stroke="{StaticResource Cyan}" StrokeThickness="2.5"/>
+          </Button>
+         </StackPanel>
+        </Grid>
+       </Border>
        <Grid Margin="0,13,0,0">
         <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
         <TextBlock x:Name="ReleaseInfo" VerticalAlignment="Center" Margin="0,0,16,0" FontSize="17" Foreground="{StaticResource Soft}"

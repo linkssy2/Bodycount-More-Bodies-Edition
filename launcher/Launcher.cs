@@ -3,6 +3,8 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
@@ -107,6 +109,9 @@ namespace MoreBodies
             Click("Play", Play);
             Click("Files", () => ShowPage("GameFiles"));
             Click("Settings", () => ShowPage("Preferences"));
+            Click("PreviousLanguage", () => ChangeLanguage(-1));
+            Click("NextLanguage", () => ChangeLanguage(1));
+            Click("Language", () => ChangeLanguage(1));
             Click("Back", () => ShowPage("Home"));
             Click("Open", () => Runtime.OpenFolder(Runtime.Root));
             Click("Saves", () => Runtime.OpenFolder(Runtime.SavesDir));
@@ -214,6 +219,57 @@ namespace MoreBodies
             {
                 MessageBox.Show(Window, error.GetBaseException().Message, Window.Title, MessageBoxButton.OK, MessageBoxImage.Warning);
             }
+        }
+
+        // Use the game's boot setting for launcher, direct and managed play alike.
+        static readonly string SettingsPath = Path.Combine(Runtime.GameDir, "settings.toml");
+        static readonly int[] LanguageIds = { 0, 1, 4, 3, 5, 6 };
+        static readonly string[] Languages = { "Auto", "English", "Français", "Deutsch", "Español", "Italiano" };
+
+        internal static string GameLanguage(string path, int step)
+        {
+            bool exists = File.Exists(path);
+            var utf8 = new UTF8Encoding(false, true);
+            if (exists && (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+                throw new IOException("Game settings must be a regular file.");
+            string text = exists ? utf8.GetString(File.ReadAllBytes(path)) : "";
+            string bom = text.StartsWith("\uFEFF", StringComparison.Ordinal) ? "\uFEFF" : "";
+            text = text.Substring(bom.Length);
+            // The runtime writes a flat TOML file. Leave comments and any tables alone.
+            var table = Regex.Match(text, @"(?m)^[ \t]*\[");
+            var entries = Regex.Matches(table.Success ? text.Substring(0, table.Index) : text,
+                @"(?m)^[ \t]*(?:language|'language'|""language"")[ \t]*=[ \t]*([^#\r\n]*)");
+            int id = 0;
+            if (entries.Count > 1 || (entries.Count == 1 && !Int32.TryParse(entries[0].Groups[1].Value, out id)))
+                throw new InvalidDataException("Check the language setting in " + path);
+            int index = Array.IndexOf(LanguageIds, id);
+            if (index < 0) index = 1; // The game falls back to English for unsupported language IDs.
+            if (step == 0) return Languages[index];
+            index = (index + step + Languages.Length) % Languages.Length;
+            string value = LanguageIds[index].ToString();
+            if (entries.Count == 0) text = "language = " + value + (text.Contains("\r\n") ? "\r\n" : "\n") + text;
+            else
+            {
+                var field = entries[0].Groups[1];
+                text = text.Remove(field.Index, field.Value.TrimEnd().Length).Insert(field.Index, value);
+            }
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                File.WriteAllText(temp, bom + text, utf8);
+                if (exists) File.Replace(temp, path, null);
+                else File.Move(temp, path);
+            }
+            finally { File.Delete(temp); }
+            return Languages[index];
+        }
+
+        void ChangeLanguage(int step)
+        {
+            var button = Button("Language");
+            button.Focus();
+            button.Content = Runtime.WhileGameIdle(() => GameLanguage(SettingsPath, step));
         }
 
         void LoadPreferences()
@@ -345,6 +401,7 @@ namespace MoreBodies
             foreach (var id in new[] { "GameFiles", "Preferences" })
                 Find<FrameworkElement>(id).Visibility = id == page ? Visibility.Visible : Visibility.Collapsed;
             Label("Heading").Text = page == "GameFiles" ? "GAME FILES" : "LAUNCHER SETTINGS";
+            if (page == "Preferences") RefreshLanguage();
             if (page == "GameFiles")
             {
                 Refresh();
@@ -375,6 +432,11 @@ namespace MoreBodies
                 return true;
             }
             Control current = Keyboard.FocusedElement as Control;
+            if (current == Button("Language") && (key == Key.Left || key == Key.Right))
+            {
+                Guard(() => ChangeLanguage(key == Key.Left ? -1 : 1));
+                return true;
+            }
             if (key == Key.Return)
             {
                 var toggle = current as CheckBox;
@@ -392,7 +454,7 @@ namespace MoreBodies
             if (key != Key.Up && key != Key.Left && key != Key.Down && key != Key.Right) return false;
             string[] items = page == "Home" ? new[] { "Play", "Files", "Settings" } :
                 page == "GameFiles" ? new[] { "Iso", "Folder", "Update", "Reset", "Verify", "Prepare", "Cancel", "Back" } :
-                new[] { "Reduce", "Minimize", "Skip", "CheckUpdate", "Back" };
+                new[] { "Reduce", "Minimize", "Skip", "Language", "CheckUpdate", "Back" };
             var targets = items.Concat(shortcuts).Select(id => Find<Control>(id)).Where(b => b.IsEnabled && b.IsVisible).ToList();
             if (targets.Count == 0) return true;
             int i = targets.IndexOf(current);
@@ -440,8 +502,28 @@ namespace MoreBodies
             Button("ViewLog").Visibility = Visibility.Visible;
         }
 
+        void RefreshLanguage()
+        {
+            var picker = Find<StackPanel>("LanguagePicker");
+            var hint = Label("LanguageHint");
+            picker.IsEnabled = !running && !busy;
+            hint.Text = running ? "Close Bodycount to change the game language." :
+                "Auto uses your system language when available, otherwise English.";
+            if (running) return;
+            try { Button("Language").Content = GameLanguage(SettingsPath, 0); }
+            catch (Exception ex)
+            {
+                if (!(ex is IOException || ex is UnauthorizedAccessException ||
+                    ex is InvalidDataException || ex is DecoderFallbackException)) throw;
+                picker.IsEnabled = false;
+                Button("Language").Content = "Unavailable";
+                hint.Text = "Check settings.toml, then reopen Settings.";
+            }
+        }
+
         void Status()
         {
+            if (page == "Preferences") RefreshLanguage();
             Button("Play").Content = running ? "PLAYING" : issue != null ? "INSTALL" : "PLAY";
 #if LAUNCHER_PORTABLE
             if (!running && issue != null && !FreshInstall) Button("Play").Content = "PREPARE";
