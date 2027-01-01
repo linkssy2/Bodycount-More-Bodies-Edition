@@ -23,11 +23,12 @@
     }
   ],
   "start": {
-    "program": ["bodycount.exe"],
-    "args": ["launch"]
+    "program": ["bodycount.exe", "linux/recomplauncher.sh"],
+    "args": ["launch"],
+    "opens": "game"
   },
   "prepare": {
-    "program": ["bodycount.exe"],
+    "program": ["bodycount.exe", "linux/recomplauncher.sh"],
     "args": ["prepare", "--game={input:game}", "--update={input:update}"],
     "label": "Verify Bodycount, apply Title Update 1 and prepare PC files",
     "keeps_copy": true,
@@ -41,7 +42,7 @@
     ]
   },
   "folders": {
-    "game": [{ "path": "{install}/assets" }],
+    "game": [{ "path": "{install}/assets/disc", "if": "{install}/assets/update/default.xex" }],
     "logs": [{ "path": "{install}/out/build/release/logs" }]
   },
   "config": [

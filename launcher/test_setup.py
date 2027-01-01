@@ -372,12 +372,18 @@ class SetupTests(unittest.TestCase):
                              hashlib.sha256(version).hexdigest())
 
     def test_manual_upgrade_refreshes_only_unmodified_blood_hud(self):
+        self.check_manual_upgrade("composite_groups/hud/hud_hit_indicators.xml", "HUD_011")
+
+    def test_manual_upgrade_refreshes_only_unmodified_controls(self):
+        self.check_manual_upgrade("composite_groups/screens/front_end/pc_controls.xml", "CONTROLS_014")
+
+    def check_manual_upgrade(self, name, previous):
         backend, marker, save, _ = self.portable_install()
-        name = "composite_groups/hud/hud_hit_indicators.xml"
         backend.GUI = (name,)
         installed = backend.ASSETS / "pc/gui" / name
-        backend.HUD_011 = backend.digest(installed)
-        backend.OVERLAYS.write_text(json.dumps({"gui/" + name: backend.HUD_011}))
+        digest = backend.digest(installed)
+        setattr(backend, previous, digest)
+        backend.OVERLAYS.write_text(json.dumps({"gui/" + name: digest}))
 
         def generate(*command, cwd):
             target = Path(cwd) / "pc/gui" / name

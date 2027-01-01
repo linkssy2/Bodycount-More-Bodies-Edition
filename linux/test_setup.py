@@ -121,7 +121,7 @@ class LinuxSetup(unittest.TestCase):
         config = put(self.sources / "pc/platform/config_platform.dat", b"pc")
         self.assertTrue(frontend.existing_files())
         self.assertFalse(frontend.ready())
-        with self.assertRaisesRegex(ValueError, "existing installation"):
+        with self.assertRaisesRegex(ValueError, "Prepare game"):
             frontend.launch()
         self.args.action = "verify"
         with patch.object(backend, "migrate_installed") as migrate:

@@ -11,8 +11,8 @@ from tempfile import TemporaryDirectory
 from zipfile import BadZipFile
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parent
-PAYLOAD = ROOT / "support/payload"
+ROOT = Path(os.getenv("BODYCOUNT_DATA") or HERE.parent)
+PAYLOAD = HERE.parent / "support/payload"
 sys.path[:0] = [str(HERE), str(PAYLOAD)]
 
 
@@ -28,7 +28,7 @@ def prepare_shaders(backend, progress):
     backend.prepare_shader_inputs()
     backend.local(ROOT / "logs/shader-preparation.log")
     progress(99, "Compiling and verifying Vulkan shaders")
-    result = subprocess.run([backend.local(ROOT / "Bodycount"), "--prepare-shaders"], cwd=ROOT,
+    result = subprocess.run([backend.local(PAYLOAD.parents[1] / "Bodycount"), "--prepare-shaders"], cwd=ROOT,
                             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, text=True)
     if result.returncode:
         raise ValueError(f"Vulkan shader preparation failed ({result.returncode}). See logs/shader-preparation.log.")
@@ -66,7 +66,13 @@ def setup(args, progress):
 
         # A freshly extracted release may have new overlay tools. Recreate their
         # output privately and only replace files matching the last local record.
-        generated = backend.prepare_assets(args, progress, upgrading=prepare)
+        try:
+            generated = backend.prepare_assets(args, progress, upgrading=prepare)
+        except backend.WrongInput:
+            # Media selection failed before publishing anything. Keep a working install usable.
+            if prepare and previous:
+                publish(marker, previous)
+            raise
         if generated is not None:
             publish(record, generated)
         else:

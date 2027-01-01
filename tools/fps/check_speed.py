@@ -53,7 +53,13 @@ hooks = {
         (0x82C58684, 0x4BEC6EBD, "BodycountMuzzleSource"),
         (0x82B37404, 0x111F49C7, "BodycountMuzzleSprite"),
         (0x82B329EC, 0x11ABC0C3, "BodycountMuzzleMesh"),
+        (0x82B34180, 0x817E0670, "BodycountAimPitch"),
+        (0x82B89CC4, 0x80780100, "BodycountAimZoom"),
         (0x82B89FB8, 0xD0010050, "BodycountReticleOffset"),
+        (0x82D55D08, 0x1A01CF31, "BodycountHudRotationIn"),
+        (0x82D55E98, 0x18E15F34, "BodycountHudRotationOut"),
+        (0x82D5624C, 0x1A60AF35, "BodycountHudRotationIn"),
+        (0x82D563C8, 0x1AE0FF35, "BodycountHudChildRotationOut"),
     ],
     "particles": [
         (0x8229AD84, 0x10014AEE, "BodycountParticleJob"),

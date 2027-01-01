@@ -1,6 +1,7 @@
 """Extract selected original menu assets from the local Bodycount disc and TU1."""
 from hashlib import sha256
 from pathlib import Path
+import os
 import struct
 import sys
 from xml.etree import ElementTree
@@ -13,6 +14,8 @@ ROOT = TOOLS.parent
 if ROOT.name == 'payload' and ROOT.parent.name == 'support':
     # The portable launcher runs all three overlay tools in one private stage.
     ROOT = ROOT.parents[1]
+    if sys.platform == 'linux' and os.environ.get('BODYCOUNT_DATA'):
+        ROOT = Path(os.environ['BODYCOUNT_DATA']).resolve()
     stage = Path.cwd()
     ASSETS = ROOT / 'assets/installed'
     if stage.parent != ASSETS or not stage.name.startswith('.pc-'):

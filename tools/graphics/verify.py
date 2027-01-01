@@ -232,6 +232,8 @@ for pc, op, name, regs in ((0x8268C4A4, 0x38210080, "BodycountViewDistance", ["r
                            (0x82DBDF18, 0x81630094, "BodycountMeshDetail", ["f1"]),
                            (0x82DB4914, 0xD1810060, "BodycountFlareCoverage", ["r1", "f12"]),
                            (0x82DB4BE4, 0x17B9FC75, "BodycountFlareHistory", ["v63"]),
+                           (0x82B34180, 0x817E0670, "BodycountAimPitch", ["r30", "f12", "f13"]),
+                           (0x82B89CC4, 0x80780100, "BodycountAimZoom", ["r24", "f31"]),
                            (0x82B89FB8, 0xD0010050, "BodycountReticleOffset", ["f0"]),
                            (0x82D55D08, 0x1A01CF31, "BodycountHudRotationIn", ["v59"]),
                            (0x82D55E98, 0x18E15F34, "BodycountHudRotationOut", ["v40"]),
@@ -309,7 +311,9 @@ shadow_sizes = tuple(map(int, re.search(r"shadow_sizes\[\]\s*=\s*\{([^}]+)\}", o
 assert shadow_sizes == (1024, 1536, 2048, 3072, 4096, 6144, 8192)
 lods = ("ORIGINAL", "HIGH", "FULL")
 assert 'reticle_sizes = SliderValues<50, 150>()' in options and '{"pcReticle", reticle_sizes,' in options
+assert '{"pcReticlePos", toggle,' in options and '{"centered_reticle", &centered_reticle, nullptr}' in options
 sizes = range(50, 151)
+positions = ("ORIGINAL", "CENTERED")
 
 
 def check_row(page, menu, name, values):
@@ -398,14 +402,19 @@ for folder, file, video, keys in (("front_end", "front_end_menus.xml", "videoMen
     controls = ET.fromstring((pages / "pc_controls.xml").read_bytes())
     menu = screens.find(f"menu[@name='{keys}']")
     reticle = check_row(controls, menu, "pcReticle", sizes)
+    position = check_row(controls, menu, "pcReticlePos", positions)
+    assert position.find("./*[@shortName='sliderThumb']") is None
+    assert position.find("./*[@shortName='selectListBar']").get("template") == ("selectListBarIG" if pause else "selectListBar")
     for part in ("sliderTrack", "sliderThumb"):
         assert reticle.find(f"./*[@shortName='{part}']").get("texture") == texture
     rows = menu.findall("list")
-    assert len(rows) == 23
+    assert len(rows) == 24
+    assert [row.get("name") for row in rows[3:5]] == ["pcReticle", "pcReticlePos"]
     for i, row in enumerate(rows):
         widget = controls.find(f".//*[@shortName='{row.get('composite')}']")
         check_text_order(widget)
-        assert widget.get("position") == f"{137 + 273*(i // 6)}, {214 + 66*(i % 6)}"
+        x, y = map(int, widget.get("position").split(","))
+        assert (x, y) == (137 + 273*(i // 6), 214 + 66*(i % 6)) and y + 66 <= 615
     for name, key in (("pcReload", "R"), ("pcActivate", "E"), ("pcGrenade", "G"),
                       ("pcAdrenaline", "1"), ("pcExplosive", "2"), ("pcAirstrike", "3"), ("pcPulse", "4")):
         row = menu.find(f"list[@name='{name}']")
@@ -430,6 +439,9 @@ for lang in ("english", "french", "german", "italian", "spanish"):
     for key, values in (("PCDISTANCE", distances), ("PCRETICLE", sizes)):
         assert labels[key] and all(labels[f"{key}_{i}"] == f"{v}%" for i, v in enumerate(values)), (key, lang)
     levels = tuple(labels[f"PCLOD_{i}"] for i in range(len(lods)))
+    assert labels["PCRETICLEPOS_0"] == levels[0], lang
+    for key, text in (("PCRETICLEPOS", "RETICLE POSITION"), ("PCRETICLEPOS_1", positions[1])):
+        assert labels[key] and (labels[key] == text) == (lang == "english"), lang
     assert labels["PCRENDERER"] and tuple(labels[f"PCRENDERER_{i}"] for i in range(3)) == (
         "DIRECT3D 12", "DIRECT3D 11", "VULKAN"), lang
     assert labels["PCLOD"] and all(levels) and len(set(levels)) == len(lods), lang

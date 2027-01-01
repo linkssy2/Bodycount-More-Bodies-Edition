@@ -83,7 +83,7 @@ def inputs():
     manifest = manifest.replace("{install}/out/build/release/", "{install}/game/")
     manifest = manifest.replace("{install}/assets/", "{install}/assets/installed/")
     commands = json.loads(manifest)
-    if "out/build" in manifest or any(commands[key]["program"] != ["bodycount.exe"] for key in ("start", "prepare")):
+    if "out/build" in manifest or any(commands[key]["program"] != ["bodycount.exe", "linux/recomplauncher.sh"] for key in ("start", "prepare")):
         raise ValueError("Unexpected RecompLauncher layout")
     yield "recomplauncher.json", manifest.encode()
     yield "assets/SETUP.txt", ROOT / "launcher/SETUP.txt"

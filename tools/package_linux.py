@@ -73,15 +73,15 @@ def inputs(stage):
     yield "README.md", ROOT / "docs/LINUX.md"
     yield "recomplauncher.json", ROOT / "linux/recomplauncher.json"
     yield "linux/Bodycount.png", ROOT / "out/launcher/Bodycount.png"
-    for name in ("frontend.py", "setup.py", "build_guest.py", "recomplauncher.sh"):
+    for name in ("frontend.py", "setup.py", "build_guest.py", "install_folder.py", "recomplauncher.sh"):
         yield "linux/" + name, ROOT / "linux" / name
     yield "assets/SETUP.txt", (b"Place the Bodycount ISO and Title Update 1 ZIP or raw update here.\n"
-                               b"Launch Bodycount.sh and choose Install to verify both files.\n"
+                               b"Open the AppImage and choose Install to verify both files.\n"
                                b"When both pass, choose Install again to begin setup.\n"
-                               b"Setup puts the game files in assets/installed and shaders in cache.\n"
-                               b"Use Game files to choose sources elsewhere. See README.md for details.\n")
+                               b"Use Game files to select your writable install folder.\n"
+                               b"See README.md for the default data path and instructions.\n")
     yield "lib/title-ffmpeg", ROOT / "out/launcher/title-ffmpeg-linux"
-    for name in ("setup_backend.py", "title_art.py", "files.sha256"):
+    for name in ("setup_backend.py", "title_art.py", "files.sha256", "check_updates.py", "release.json"):
         yield f"{PAYLOAD}/{name}", ROOT / "launcher" / name
     for name in TOOLS:
         yield f"{PAYLOAD}/tools/{name}", ROOT / "tools" / name
@@ -172,7 +172,116 @@ def package(output):
         print(f"{output} ({len(seen)} files, {output.stat().st_size} bytes)\nSHA256 {sha}")
 
 
+# AppImage/type2-runtime fedfad51acc2860b2916a1eef32ba4a500ff31ef
+RUNTIME = "617aa77314d57c8b8e4fae9c3f0b35af7b30d5529cb69e98f64f92510ed98a46"
+LICENSE = "aa154fc9070614bbe7921f89db11efd1dba7a1f3a41685958110e2230f9c0ca1"
+DESKTOP = b"""[Desktop Entry]
+Type=Application
+Name=Bodycount: More Bodies Edition
+Exec=AppRun
+Icon=bodycount
+Categories=Game;ActionGame;
+Terminal=false
+"""
+
+
+def appimage(output, deps, verify):
+    if output.name != NAME + ".AppImage":
+        raise ValueError("The AppImage filename must match the release profile.")
+    runtime = (deps / "runtime-x86_64").read_bytes()
+    license_text = (deps / "appimage-license.txt").read_bytes()
+    if hashlib.sha256(runtime).hexdigest() != RUNTIME or hashlib.sha256(license_text).hexdigest() != LICENSE:
+        raise ValueError("Unexpected Type 2 runtime or AppImage license.")
+    profile = json.loads((ROOT / "linux/recomplauncher.json").read_bytes())
+    if "repo" in profile or any(profile[key]["program"] != [output.name, "linux/recomplauncher.sh"]
+                                for key in ("prepare", "start")):
+        raise ValueError("Review the Linux RecompLauncher program lists.")
+    # Build the image and check executable modes on a native Linux filesystem.
+    with TemporaryDirectory(prefix="bodycount-image-") as temp:
+        work = Path(temp)
+        app = work / "AppDir"
+        private = work / (NAME + ".tar.gz")
+        package(private)
+        expected = {}
+        with tarfile.open(private, "r|gz") as source:
+            for item in source:
+                base, _, name = item.name.partition("/")
+                if (base != NAME or not item.isfile() or name.startswith("/") or ".." in name.split("/")
+                        or name in expected):
+                    raise ValueError(f"Invalid staged file {item.name}")
+                target = app / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                with source.extractfile(item) as data, target.open("xb") as dest:
+                    shutil.copyfileobj(data, dest, 1 << 20)
+                target.chmod(item.mode)
+                if name != SUMS:
+                    expected[name] = hashlib.sha256(target.read_bytes()).hexdigest()
+        icon = (app / "linux/Bodycount.png").read_bytes()
+        for name, content in (("AppRun", (ROOT / "linux/AppRun").read_bytes().replace(b"\r\n", b"\n")),
+                              ("bodycount.desktop", DESKTOP), ("bodycount.png", icon),
+                              (".DirIcon", icon), ("licenses/AppImage.txt", license_text)):
+            with (app / name).open("xb") as dest:
+                dest.write(content)
+            (app / name).chmod(0o755 if name == "AppRun" else 0o644)
+            expected[name] = hashlib.sha256(content).hexdigest()
+        inventory = "".join(f"{sha}  {name}\n" for name, sha in expected.items()).encode()
+        (app / SUMS).write_bytes(inventory)
+        expected[SUMS] = hashlib.sha256(inventory).hexdigest()
+        image = work / output.name
+        if verify:
+            shutil.copyfile(output, image)
+        else:
+            payload = work / "game.squashfs"
+            subprocess.run(["mksquashfs", app, payload, "-noappend", "-all-root", "-no-xattrs", "-no-progress",
+                            "-all-time", "1609459200", "-mkfs-time", "1609459200", "-processors", "3",
+                            "-comp", "zstd", "-Xcompression-level", "8"], check=True)
+            with image.open("xb") as dest, payload.open("rb") as src:
+                dest.write(runtime)
+                shutil.copyfileobj(src, dest, 1 << 20)
+        with image.open("rb") as src:
+            if src.read(len(runtime)) != runtime or src.read(4) != b"hsqs":
+                raise ValueError("Incorrect AppImage header.")
+        image.chmod(0o755)
+        if int(subprocess.check_output([image, "--appimage-offset"], cwd=work, timeout=10)) != len(runtime):
+            raise ValueError("Incorrect SquashFS offset.")
+        subprocess.run([image, "--appimage-extract"], cwd=work, stdout=subprocess.DEVNULL, check=True, timeout=180)
+        extracted = work / "squashfs-root"
+        actual = {}
+        for p in extracted.rglob("*"):
+            if p.is_symlink() or not (p.is_file() or p.is_dir()):
+                raise ValueError(f"Unsupported AppImage entry {p}")
+            if p.is_file():
+                name = p.relative_to(extracted).as_posix()
+                mode = 0o755 if name in PROGRAMS | SCRIPTS | {"AppRun"} else 0o644
+                if p.stat().st_mode & 0o7777 != mode:
+                    raise ValueError(f"Check permissions on {name}")
+                actual[name] = hashlib.sha256(p.read_bytes()).hexdigest()
+        if expected != actual:
+            raise ValueError("AppImage content differs from the verified package.")
+        print(f"Verified Type 2 runtime, executable permissions, profile and {len(actual)} file hashes.")
+        digest = hashlib.sha256(image.read_bytes()).hexdigest()
+        if not verify:
+            output.parent.mkdir(parents=True, exist_ok=True)
+            with TemporaryDirectory(dir=output.parent) as staging:
+                tmp = Path(staging) / output.name
+                shutil.copyfile(image, tmp)
+                tmp.chmod(0o755)
+                if hashlib.sha256(tmp.read_bytes()).hexdigest() != digest:
+                    raise ValueError("AppImage output copy failed verification.")
+                tmp.replace(output)
+            output.with_suffix(".AppImage.sha256").write_text(f"{digest}  {output.name}\n", "ascii")
+        print(f"{output} ({output.stat().st_size} bytes)\nSHA256 {digest}")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output", type=Path, default=ROOT / "out/release" / (NAME + ".tar.gz"))
-    package(parser.parse_args().output.absolute())
+    parser.add_argument("--output", type=Path, default=ROOT / "out/release" / (NAME + ".AppImage"))
+    parser.add_argument("--runtime-dir", type=Path, default=ROOT / "out/appimage-deps")
+    parser.add_argument("--build", type=Path, default=BUILD)
+    parser.add_argument("--verify-only", action="store_true")
+    args = parser.parse_args()
+    BUILD = args.build.absolute()
+    if args.output.name.endswith(".tar.gz") and not args.verify_only:
+        package(args.output.absolute())  # private compatibility staging
+    else:
+        appimage(args.output.absolute(), args.runtime_dir, args.verify_only)

@@ -31,8 +31,9 @@ def check_elf(path, *, shared=False):
 
 
 def ensure_guest(root, assets, previous, prepare, progress):
-    kit = local(root / "compiler")
-    host = local(root / "Bodycount")
+    bundle = Path(__file__).resolve().parents[1] if os.getenv("BODYCOUNT_DATA") else root
+    kit = local(bundle / "compiler")
+    host = local(bundle / "Bodycount")
     module = local(root / "Bodycount.so")
     translator = local(kit / "xex_recomp")
     cc, ld = compiler_tools(kit)

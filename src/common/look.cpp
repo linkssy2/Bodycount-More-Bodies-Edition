@@ -259,7 +259,24 @@ void BodycountFlareHistory(PPCContext& ctx, uint8_t* base) {
     ctx.v[63] = std::bit_cast<PPCVec>(weight);
 }
 
+void BodycountAimPitch(PPCContext& ctx, uint8_t*) {
+    // TU1 combines the base pitch with a weapon-specific zoom adjustment.
+    if (bodycount::options::CenteredReticle() && uint32_t(ctx.r[30]) == playerActor.load()) {
+        ctx.f[13] = 0;
+        ctx.f[12] = 0;
+    }
+}
+
+void BodycountAimZoom(PPCContext& ctx, uint8_t*) {
+    if (bodycount::options::CenteredReticle() && uint32_t(ctx.r[24]) == playerActor.load())
+        ctx.f[31] = 0;
+}
+
 void BodycountReticleOffset(PPCContext& ctx, uint8_t*) {
+    if (bodycount::options::CenteredReticle()) {
+        ctx.f[0] = 0;
+        return;
+    }
     // TU1 aims below centre at a fixed angle. Project its HUD offset through
     // the same lens as the world and undo DrawConstants' vertical HUD fit.
     const float aspect = bodycount::look::PresentAspect();

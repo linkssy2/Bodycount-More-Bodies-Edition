@@ -1,4 +1,4 @@
-"""Exercise the Windows RecompLauncher contract without launching the game."""
+"""Exercise the portable RecompLauncher contract without launching the game."""
 import hashlib
 import json
 import os
@@ -25,14 +25,30 @@ def write(path, data):
 class RecompLauncherTests(unittest.TestCase):
     def test_contract(self):
         prepare = MANIFEST["prepare"]
-        self.assertEqual(prepare["program"], ["bodycount.exe"])
+        self.assertEqual(prepare["program"], ["bodycount.exe", "linux/recomplauncher.sh"])
         self.assertEqual(prepare["args"], ["prepare", "--game={input:game}", "--update={input:update}"])
         self.assertTrue(prepare["keeps_copy"])
-        self.assertEqual(MANIFEST["start"], {"program": prepare["program"], "args": ["launch"]})
+        self.assertEqual(MANIFEST["start"], {"program": prepare["program"], "args": ["launch"], "opens": "game"})
         self.assertEqual([row["id"] for row in MANIFEST["inputs"]], ["game", "update"])
         self.assertEqual(MANIFEST["inputs"][0]["check"]["ids"], ["434D0839"])
         release = "{install}/out/build/release"
         self.assertEqual(MANIFEST["config"][0]["file"][0]["path"], release + "/settings.toml")
+        self.assertEqual(MANIFEST["folders"]["game"], [{"path": "{install}/assets/disc",
+                                                         "if": "{install}/assets/update/default.xex"}])
+        linux = json.loads((ROOT / "linux/recomplauncher.json").read_bytes())
+        programs = ["Bodycount-More-Bodies-Edition-Linux-x86_64.AppImage", "linux/recomplauncher.sh"]
+        for profile in (MANIFEST, linux):
+            self.assertNotIn("repo", profile)
+            self.assertEqual(profile["inputs"], MANIFEST["inputs"])
+            self.assertEqual(profile["prepare"]["args"], prepare["args"])
+            self.assertTrue(profile["prepare"]["keeps_copy"])
+        self.assertEqual(linux["start"], dict(MANIFEST["start"], program=programs))
+        self.assertEqual(linux["prepare"]["program"], programs)
+        self.assertEqual(linux["config"][0]["file"][0]["path"], "{data}/settings.toml")
+        self.assertEqual(linux["folders"]["game"][0]["path"], "{data}/assets/installed/disc")
+        self.assertTrue(all(path.startswith("{data}/") for path in linux["prepare"]["done"]))
+        self.assertEqual(linux["settings"], MANIFEST["settings"])
+        self.assertEqual(linux["saves"], [name.replace(release, "{data}") for name in MANIFEST["saves"]])
         self.assertEqual(MANIFEST["folders"]["logs"][0]["path"], release + "/logs")
         # Never put the Guide's account directory or the entire HDD in cloud saves.
         self.assertEqual(MANIFEST["saves"], [
@@ -41,6 +57,30 @@ class RecompLauncherTests(unittest.TestCase):
         settings = {row["id"]: [tomllib.loads(f'value={choice["set"][row["id"]]}')["value"]
                                 for choice in row["choices"]] for row in MANIFEST["settings"]}
         self.assertEqual(settings, {"fps_cap": [30, 60, 90, 120, 144, 0], "vsync": [False, True], "msaa": [0, 2, 4]})
+
+    def test_portable_menu_stage(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            app, data = root / "AppDir", root / "player data"
+            menu = app / "support/payload/tools/menu"
+            menu.mkdir(parents=True)
+            for name in ("extract.py", "lzss.py"):
+                shutil.copyfile(ROOT / "tools/menu" / name, menu / name)
+            # AppImage input lives outside the read-only application. Keep the
+            # private working-directory check for both layouts.
+            script = "import runpy, sys; sys.platform = sys.argv[1]; runpy.run_path(sys.argv[2])"
+            for platform, home, wrong in (("linux", data, app), ("win32", app, data)):
+                for parent in (home, wrong):
+                    stage = parent / "assets/installed/.pc-test"
+                    stage.mkdir(parents=True, exist_ok=True)
+                    result = subprocess.run([sys.executable, "-I", "-B", "-c", script, platform, menu / "extract.py"],
+                                            cwd=stage, env=dict(os.environ, BODYCOUNT_DATA=str(data)),
+                                            text=True, capture_output=True, timeout=15)
+                    if parent == home:
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                    else:
+                        self.assertNotEqual(result.returncode, 0)
+                        self.assertIn("Use the Bodycount launcher", result.stderr)
 
     @unittest.skipUnless(os.name == "nt", "Windows helper")
     def test_prepare(self):

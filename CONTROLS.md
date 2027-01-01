@@ -8,9 +8,13 @@ Prompts follow the device you're using. Move either thumbstick in the main menu 
 
 In **Video**, **Audio** and **Keyboard & Mouse**, use the D-pad or left stick to move up and down and change values left and right. **LB** and **RB** jump to the nearest row in the next column. Press **A** on a binding to start assigning a keyboard or mouse input. Press **B** to cancel or go back.
 
+## Reticle position
+
+In the main menu or Pause, choose **Options → Keyboard & Mouse → Reticle Position**. **Original** is the default lowered aim. **Centered** moves both the reticle and the weapon’s aim to screen center for hip fire and zoom. The choice applies to both mouse and controller. **Reticle Size** changes the marker independently. Weapon spread and recoil still apply.
+
 ## Keyboard and mouse
 
-Open **Options → Keyboard and Mouse** from the main menu or pause screen. Click an action and press a key, click a mouse button or scroll one step. **Escape** cancels. Assigning an occupied input swaps the two actions. The prompt images update with your bindings.
+Open **Options → Keyboard & Mouse** from the main menu or pause screen. Click an action and press a key, click a mouse button or scroll one step. **Escape** cancels. Assigning an occupied input swaps the two actions. The prompt images update with your bindings.
 
 ![Keyboard and mouse menu showing separate Reload and Activate bindings](docs/images/keyboard-mouse.png)
 

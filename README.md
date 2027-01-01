@@ -2,7 +2,7 @@
 
 An unofficial native PC recompilation of **Bodycount**, built on [TGP482’s Xbox360XEXRecomp](https://github.com/TGP482/Xbox360XEXRecomp). Play the campaign with a mouse and keyboard, or jump straight into any of the 17 missions in Bodycount Mode.
 
-**[Downloads](https://github.com/linkssy2/Bodycount-More-Bodies-Edition/releases)** · **[Installation](docs/INSTALL.md)** · **[Controls](CONTROLS.md)** · **[0.1.3 release notes](https://github.com/linkssy2/Bodycount-More-Bodies-Edition/releases/tag/v0.1.3)** · **[Credits](docs/CREDITS.md)**
+**[GitHub downloads](https://github.com/linkssy2/Bodycount-More-Bodies-Edition/releases/tag/v0.1.5)** · **[GitLab downloads](https://gitlab.com/linkssy4/bodycount-more-bodies-edition/-/releases/v0.1.5)** · **[Installation](docs/INSTALL.md)** · **[Controls](CONTROLS.md)** · **[Credits](docs/CREDITS.md)**
 
 [![Street firefight with the in-game graph showing 101.1 FPS, 9.9 ms and Unlimited](docs/images/street-5k.jpg)](docs/images/street-5k.jpg)
 
@@ -11,20 +11,20 @@ An unofficial native PC recompilation of **Bodycount**, built on [TGP482’s Xbo
 > [!IMPORTANT]
 > **Bring your own Bodycount Xbox 360 disc image or extracted disc, plus Title Update 1.** Setup checks both and builds the game module locally. The downloads contain no playable game data. Back up existing saves before updating.
 
-**Version 0.1.3** adds **Settings → Game language** to both launchers. Choose Auto, English, Français, Deutsch, Español or Italiano for text and spoken dialogue. Close the game before changing languages.
+**Version 0.1.5** adds a centered reticle for hip fire and zoom. Choose **Options → Keyboard & Mouse → Reticle Position → Centered** in the main menu or Pause. **Original** keeps the lowered aim. Both positions work with a controller.
 
-On Windows 0.1.2, choose **Settings → Check for updates**, then **Install v0.1.3 and restart**. After the launcher restarts, run **Game files → Prepare game** once. For Windows 0.1, native Linux or a launcher that can't reach GitHub, follow the [manual update instructions](https://github.com/linkssy2/Bodycount-More-Bodies-Edition/releases/tag/v0.1.3).
+**Already playing?** Follow the [upgrade steps](docs/INSTALL.md#updating-an-existing-installation) to refresh the menus and game code. The standalone launcher can check both hosts for updates. RecompLauncher manages its own updates and opens a prepared game directly.
 
 ## Start playing
 
-| Download | Run after extracting |
+Download the build for your system from [GitHub](https://github.com/linkssy2/Bodycount-More-Bodies-Edition/releases/tag/v0.1.5) or [GitLab](https://gitlab.com/linkssy4/bodycount-more-bodies-edition/-/releases/v0.1.5). Both release pages include SHA-256 checksums.
+
+| Build | How to start |
 | --- | --- |
-| [Windows x64 · ZIP](https://github.com/linkssy2/Bodycount-More-Bodies-Edition/releases/latest/download/Bodycount-More-Bodies-Edition-Windows.zip) | Open **bodycount.exe** in the top folder. Direct3D 12, Direct3D 11 and Vulkan are available. |
-| [Native Linux x86-64 · TAR.GZ](https://github.com/linkssy2/Bodycount-More-Bodies-Edition/releases/latest/download/Bodycount-More-Bodies-Edition-Linux-x86_64.tar.gz) | Run `./Bodycount.sh`. The experimental Linux build uses Vulkan. |
+| [Windows x64 · ZIP](docs/INSTALL.md#windows) | Extract the whole ZIP into a writable folder. Open **bodycount.exe** at the top level. Choose Direct3D 12, Direct3D 11 or Vulkan. |
+| [Native Linux x86-64 · AppImage](docs/LINUX.md) | Make the AppImage executable and open it. This experimental build uses Vulkan. |
 
-[Release notes and SHA-256 checksums](https://github.com/linkssy2/Bodycount-More-Bodies-Edition/releases/latest) · [All releases and source archives](https://github.com/linkssy2/Bodycount-More-Bodies-Edition/releases)
-
-1. Extract the whole archive into a new writable folder. Keep the launcher and its subfolders together.
+1. On Windows, keep the launcher and its subfolders together. On Linux, select a writable game folder in **Game files → Install folder** or use the default.
 2. Place your ISO and Title Update 1 ZIP or raw update in `assets/`. Choose **Install** to detect and verify both files, even if you renamed them.
 3. When both files pass, choose **Install** again. The first build takes several minutes. When it finishes, choose **Play**. For files elsewhere or an extracted disc, use **Game files**.
 
@@ -41,7 +41,7 @@ Open **Options** from the main menu or pause screen. Change settings in the game
 <table>
 <tr>
 <td width="50%"><a href="docs/images/video.png"><img src="docs/images/video.png" alt="Video menu showing Unlimited, V-Sync off, 2560 × 1440, 4× MSAA and 100° field of view"></a><br><strong>Video</strong><br>Choose 30, 60, 90, 120, 144 FPS or Unlimited. Enable the FPS and frame-time graph to check performance while playing.</td>
-<td width="50%"><a href="docs/images/keyboard-mouse.png"><img src="docs/images/keyboard-mouse.png" alt="Keyboard and mouse settings with reload on R and activate on E"></a><br><strong>Keyboard and mouse</strong><br>Rebind 19 actions, adjust sensitivity and reticle size, and switch weapons with the wheel. In-game prompts follow your bindings.</td>
+<td width="50%"><a href="docs/images/keyboard-mouse.png"><img src="docs/images/keyboard-mouse.png" alt="Keyboard and mouse settings with reload on R and activate on E"></a><br><strong>Keyboard and mouse</strong><br>Rebind 19 actions, adjust sensitivity, reticle position and size, and switch weapons with the wheel. In-game prompts follow your bindings.</td>
 </tr>
 <tr>
 <td width="50%"><a href="docs/images/audio.png"><img src="docs/images/audio.png" alt="Audio menu with separate music, speech, effects and master levels and 7.1 selected"></a><br><strong>Audio</strong><br>Balance music, speech and effects. Choose Auto, Stereo, 5.1, 7.1 or Mono for your speaker layout.</td>
@@ -67,7 +67,7 @@ Move either thumbstick in the main menu or Pause to take control and hide the po
 
 Setup compiles shaders from your own game files using draw variants observed across all 17 mission openings. It also prepares Direct3D 12 pipelines on supported devices. Unseen effects, driver changes and Vulkan pipeline creation can still cause hitches. Native Linux reached the main menu using software Vulkan under WSL. A full campaign playthrough, physical Linux GPU testing, Steam Deck and Proton testing remain outstanding.
 
-[Report a problem](https://github.com/linkssy2/Bodycount-More-Bodies-Edition/issues) with your build version, OS, GPU, graphics API, frame cap, mission and steps to reproduce. A screenshot or short clip helps. Keep disc files, saves and account data private.
+Report a problem on [GitHub](https://github.com/linkssy2/Bodycount-More-Bodies-Edition/issues) or [GitLab](https://gitlab.com/linkssy4/bodycount-more-bodies-edition/-/issues) with your build version, OS, GPU, graphics API, frame cap, mission and steps to reproduce. A screenshot or short clip helps. Keep disc files, saves and account data private.
 
 ## Credits
 

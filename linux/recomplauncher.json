@@ -23,32 +23,32 @@
     }
   ],
   "start": {
-    "program": ["linux/recomplauncher.sh"],
-    "args": ["launch"]
+    "program": ["Bodycount-More-Bodies-Edition-Linux-x86_64.AppImage", "linux/recomplauncher.sh"],
+    "args": ["launch"],
+    "opens": "game"
   },
   "prepare": {
-    "program": ["linux/recomplauncher.sh"],
+    "program": ["Bodycount-More-Bodies-Edition-Linux-x86_64.AppImage", "linux/recomplauncher.sh"],
     "args": ["prepare", "--game={input:game}", "--update={input:update}"],
     "label": "Verify Bodycount, apply Title Update 1 and prepare Vulkan shaders",
     "keeps_copy": true,
     "done": [
-      "{install}/assets/installed/.bodycount-ready-v1.json",
-      "{install}/assets/installed/disc/default.xex",
-      "{install}/assets/installed/update/default.xex",
-      "{install}/assets/installed/pc/gui/menus/in_game/pc_menus.xml",
-      "{install}/cache/shaders_spirv.bin",
-      "{install}/Bodycount",
-      "{install}/Bodycount.so"
+      "{data}/assets/installed/.bodycount-ready-v1.json",
+      "{data}/assets/installed/disc/default.xex",
+      "{data}/assets/installed/update/default.xex",
+      "{data}/assets/installed/pc/gui/menus/in_game/pc_menus.xml",
+      "{data}/cache/shaders_spirv.bin",
+      "{data}/Bodycount.so"
     ]
   },
   "folders": {
-    "game": [{ "path": "{install}/assets" }]
+    "game": [{ "path": "{data}/assets/installed/disc", "if": "{data}/assets/installed/update/default.xex" }]
   },
   "config": [
     {
       "id": "main",
       "format": "toml",
-      "file": [{ "path": "{install}/settings.toml" }]
+      "file": [{ "path": "{data}/settings.toml" }]
     }
   ],
   "settings": [
@@ -86,9 +86,9 @@
     }
   ],
   "saves": [
-    "{install}/hdd/hdd/Content/E000000000000001/434D0839/00000001",
-    "{install}/hdd/profile.bin",
-    "{install}/hdd/achievements.bin",
-    "{install}/settings.toml"
+    "{data}/hdd/hdd/Content/E000000000000001/434D0839/00000001",
+    "{data}/hdd/profile.bin",
+    "{data}/hdd/achievements.bin",
+    "{data}/settings.toml"
   ]
 }

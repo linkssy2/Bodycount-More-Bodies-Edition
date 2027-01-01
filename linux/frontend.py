@@ -20,12 +20,13 @@ import time
 
 TITLE = "Bodycount: More Bodies Edition"
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parent
+BUNDLE = HERE.parent
+ROOT = Path(os.getenv("BODYCOUNT_DATA") or BUNDLE)
 SETUP = [sys.executable, "-I", "-B", str(HERE / "setup.py")]
 PREFS = ROOT / "launcher.json"
 INSTALLED = ROOT / "assets/installed"
 MARKER = INSTALLED / ".bodycount-ready-v1.json"
-HOST = ROOT / "Bodycount"
+HOST = BUNDLE / "Bodycount"
 MODULE = ROOT / "Bodycount.so"
 LANGUAGES = {0: "Auto", 1: "English", 4: "Français", 3: "Deutsch", 5: "Español", 6: "Italiano"}
 
@@ -130,8 +131,8 @@ def launch():
         record = ready()
         if not record:
             if existing_files():
-                raise ValueError("Prepare the existing installation with Bodycount.sh --prepare.")
-            raise ValueError("Prepare the game first with Bodycount.sh --prepare --game PATH --update PATH.")
+                raise ValueError("Select Prepare game in the launcher to refresh this installation.")
+            raise ValueError("Prepare the game first using --prepare --game PATH --update PATH.")
         for key, path in (("host", HOST), ("module", MODULE)):
             digest = hashlib.sha256()
             with path.open("rb") as source:
@@ -175,9 +176,9 @@ def backdrop():
 class TitleMovie:
     """Probe local media and read one silent frame at a time off the GTK thread."""
     def __init__(self):
-        payload = ROOT / "support/payload"
-        sys.path.insert(0, str(payload if payload.is_dir() else ROOT / "launcher"))
-        self.decoder = ROOT / "lib/title-ffmpeg"
+        payload = BUNDLE / "support/payload"
+        sys.path.insert(0, str(payload if payload.is_dir() else BUNDLE / "launcher"))
+        self.decoder = BUNDLE / "lib/title-ffmpeg"
         if not payload.is_dir() and not self.decoder.exists():
             self.decoder = "ffmpeg"
         self.pool = ThreadPoolExecutor(max_workers=2)
@@ -242,7 +243,7 @@ def gamepad(window, pages, navigate, restore_cursor):
     """Use FAudio's bundled SDL2 for controllers only. GTK owns the window."""
     controllers = 0x2000  # SDL_INIT_GAMECONTROLLER
     try:
-        sdl = ctypes.CDLL(str(ROOT / "lib/libSDL2-2.0.so.0"))
+        sdl = ctypes.CDLL(str(BUNDLE / "lib/libSDL2-2.0.so.0"))
         sdl.SDL_GameControllerOpen.restype = ctypes.c_void_p
         sdl.SDL_GameControllerGetButton.restype = ctypes.c_uint8
         sdl.SDL_GameControllerGetAxis.restype = ctypes.c_int16
@@ -318,8 +319,8 @@ def gamepad(window, pages, navigate, restore_cursor):
 
 
 CSS = b"""
-window, #body { background: #031324; }
-label { color: #e5f6ff; font: 15px Sans; }
+window.bodycount, #body { background: #031324; }
+.bodycount label { color: #e5f6ff; font: 15px Sans; }
 #scene { background: radial-gradient(ellipse at center, #efffff, #69cbe5 52%, #021125); }
 #wordmark { color: #03142a; font: italic 900 76px 'DejaVu Sans',sans-serif; letter-spacing: -3px; }
 #edition { color: #ffca38; background: #051933; border: 1px solid #55efff; padding: 7px 24px;
@@ -328,19 +329,19 @@ label { color: #e5f6ff; font: 15px Sans; }
 #hint { color: #bad6e7; font-size: 14px; }
 #preference { background: #0a2848; border: 1px solid #18446d; padding: 11px 16px; }
 #footer { background: #071e37; border-top: 1px solid #25648b; padding: 10px 22px; }
-button, #body.keys button { background: linear-gradient(#103d78, #07244f); color: #e4f6ff; border-color: #337bbc; }
-button { border-style: solid; border-width: 1px;
+.bodycount button, #body.keys button { background: linear-gradient(#103d78, #07244f); color: #e4f6ff; border-color: #337bbc; }
+.bodycount button { border-style: solid; border-width: 1px;
          border-radius: 3px; padding: 8px 17px; text-shadow: none; box-shadow: none; }
-button label { color: inherit; font-weight: bold; }
+.bodycount button label { color: inherit; font-weight: bold; }
 #home button { border-radius: 3px 26px 26px 3px; padding: 12px 27px; }
 #home button label { font: bold 18px Sans; }
-button#primary, button:hover, #body.keys button:focus { background: linear-gradient(#ffcf40, #ffa40e);
+button#primary, .bodycount button:hover, #body.keys button:focus { background: linear-gradient(#ffcf40, #ffa40e);
          color: #472000; border-color: #ffe294; }
-button:focus, checkbutton:focus { outline: 2px solid #a2f2ff; outline-offset: 3px; }
-button:disabled { opacity: .45; }
-progressbar text { color: #c2f3ff; }
-progressbar trough { background: #092545; min-height: 6px; }
-progressbar progress { background: #31ddff; min-height: 6px; }
+.bodycount button:focus, .bodycount checkbutton:focus { outline: 2px solid #a2f2ff; outline-offset: 3px; }
+.bodycount button:disabled { opacity: .45; }
+.bodycount progressbar text { color: #c2f3ff; }
+.bodycount progressbar trough { background: #092545; min-height: 6px; }
+.bodycount progressbar progress { background: #31ddff; min-height: 6px; }
 """
 
 
@@ -348,6 +349,7 @@ def show(window):
     style = Gtk.CssProvider()
     style.load_from_data(CSS)
     Gtk.StyleContext.add_provider_for_screen(window.get_screen(), style, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+    window.get_style_context().add_class("bodycount")
     window.set_title(TITLE)
     window.set_resizable(False)
     if (HERE / "Bodycount.png").is_file():
@@ -578,6 +580,46 @@ def show(window):
         return group, heading_label
 
     settings, _ = panel("settings", "LAUNCHER SETTINGS")
+    def show_download(result):
+        text, _, page = result.rpartition(" manually from ")
+        dialog = Gtk.MessageDialog(transient_for=window, modal=True, message_type=Gtk.MessageType.INFO,
+                                   buttons=Gtk.ButtonsType.CLOSE, text="Manual update")
+        dialog.format_secondary_text(text + ". Back up saves and settings before replacing the package.")
+        dialog.get_content_area().add(Gtk.LinkButton.new_with_label(page, "Open release page"))
+        dialog.show_all()
+        dialog.run()
+        dialog.destroy()
+
+    def check_updates():
+        updates.set_sensitive(False)
+        message("Checking GitHub and GitLab…")
+
+        def finished(result):
+            if closing:
+                return
+            updates.set_sensitive(True)
+            message(result)
+            if " manually from https://" in result:
+                show_download(result)
+
+        def worker():
+            try:
+                result = subprocess.run([sys.executable, "-I", "-B", str(checker)], cwd=ROOT,
+                                        capture_output=True, encoding="utf-8", timeout=50)
+                text = result.stdout.strip() if result.returncode == 0 else ""
+            except (OSError, subprocess.TimeoutExpired):
+                text = ""
+            GLib.idle_add(finished, text or "Check unavailable. Try again.")
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    checker = BUNDLE / "support/payload/check_updates.py"
+    if not checker.is_file():
+        checker = BUNDLE / "launcher/check_updates.py"
+    if os.environ.get("RECOMPLAUNCHER") != "1" and checker.is_file():
+        updates = button("Check for updates", check_updates)
+        settings.get_children()[0].pack_end(updates, False, False, 0)
+
     def changed(toggle, key):
         prefs[key] = toggle.get_active()
         try:
@@ -651,6 +693,27 @@ def show(window):
     settings.add(row)
 
     files, headline = panel("files", "GAME FILES")
+    if os.getenv("BODYCOUNT_LOCATION_PICKER") == "1":
+        def pick_install():
+            try:
+                sys.path.insert(0, str(HERE))
+                from install_folder import choose
+                if choose(Gtk, window, ROOT):
+                    stop_scan()
+                    movie.close()
+                    env = os.environ.copy()
+                    env.pop("BODYCOUNT_DATA", None)
+                    os.execve(sys.executable, [sys.executable, "-I", "-B", str(HERE / "install_folder.py")], env)
+            except (ValueError, OSError) as error:
+                message(str(error))
+
+        row = box()
+        directory = Gtk.Label(label=str(ROOT), xalign=0)
+        directory.set_tooltip_text(str(ROOT))
+        directory.set_ellipsize(Pango.EllipsizeMode.MIDDLE)
+        row.pack_start(directory, True, True, 0)
+        row.add(button("Install folder", pick_install))
+        files.add(row)
     sources = {}
     hints = {"game": "Bodycount ISO or extracted disc folder", "update": "Title Update 1 ZIP or raw update"}
 

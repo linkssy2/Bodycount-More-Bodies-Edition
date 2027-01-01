@@ -187,7 +187,7 @@ namespace MoreBodies
                 button.Content.ToString() == "Check for updates", "Manual update check unavailable.");
             button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             WaitUntil(() => button.IsEnabled, 15);
-            Require(info.Text == "Update checks will be available after the first GitHub release.", info.Text);
+            Require(info.Text == "Update checks will be available after the first GitLab release.", info.Text);
             Require(button.Content.ToString() == "Check for updates", "Offline check offered an install.");
             Capture(ui, "settings-offline-update");
             Console.WriteLine("Portable offline update check OK. " + info.Text);

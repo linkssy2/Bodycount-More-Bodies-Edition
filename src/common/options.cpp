@@ -21,7 +21,7 @@
 namespace {
 using namespace bodycount::bindings;
 using bodycount::options::Lod;
-bool timing, invert;
+bool timing, invert, centered_reticle;
 uint32_t binding_flags = 0;
 Keys saved{};
 uint32_t volume = 100, sensitivity = 100, fov = 80, aspect = 0;
@@ -32,6 +32,7 @@ uint32_t shadows = 0, shadow_res = shadow_sizes[0];
 std::atomic<Lod> active_shadows{Lod::Original};
 std::atomic<uint32_t> active_shadow_res{shadow_sizes[0]};
 std::atomic<uint32_t> active_distance{100}, active_reticle{100};
+std::atomic<bool> active_centered_reticle{false};
 
 // Older profiles used E for grenades. Keep other custom bindings in place.
 constexpr void AddActivate(Keys& keys) {
@@ -133,6 +134,8 @@ const List lists[] = {
     {"pcWheel", toggle, [] { return uint32_t(!WheelSwap()); },
         [](uint32_t off) { wheel_swap = !off; binding_flags = off << 9; }},
     {"pcReticle", reticle_sizes, [] { return reticle; }, [](uint32_t v) { active_reticle = reticle = v; }},
+    {"pcReticlePos", toggle, [] { return uint32_t(centered_reticle); },
+        [](uint32_t v) { active_centered_reticle = centered_reticle = v != 0; }},
 };
 
 void OptionEvent(PPCContext& ctx, uint8_t* base, bool changed) {
@@ -217,6 +220,7 @@ float ShadowScale(uint32_t pitch, uint32_t base, bool depth) {
 }
 uint32_t ViewDistance() { return active_distance.load(); }
 uint32_t ReticleSize() { return active_reticle.load(); }
+bool CenteredReticle() { return active_centered_reticle.load(); }
 
 std::vector<app::Option> Settings() {
     std::vector<app::Option> result{{"master_volume", nullptr, &volume}, {"mouse_sensitivity", nullptr, &sensitivity},
@@ -225,7 +229,8 @@ std::vector<app::Option> Settings() {
             {"horizontal_fov", nullptr, &fov}, {"aspect_ratio", nullptr, &aspect},
             {"level_of_detail", nullptr, &lod},
             {"shadow_distance", nullptr, &shadows}, {"shadow_resolution", nullptr, &shadow_res},
-            {"view_distance", nullptr, &distance}, {"reticle_size", nullptr, &reticle}};
+            {"view_distance", nullptr, &distance}, {"reticle_size", nullptr, &reticle},
+            {"centered_reticle", &centered_reticle, nullptr}};
     constexpr std::array names{"key_forward", "key_left", "key_backward", "key_right", "key_sprint",
         "key_crouch", "key_melee", "key_reload", "key_activate", "key_switch", "key_grenade", "key_mine",
         "key_fire", "key_aim", "key_jump", "key_adrenaline", "key_explosive_rounds", "key_airstrike", "key_pulse"};
@@ -288,6 +293,7 @@ void Init() {
     active_shadow_res = shadow_res;
     if (std::ranges::find(distances, distance) == std::end(distances)) distance = 100;
     active_distance = distance;
+    active_centered_reticle = centered_reticle;
     active_reticle = reticle = std::clamp(reticle, reticle_sizes.front(), reticle_sizes.back());
     look::SetFov(fov = std::clamp(fov, angles.front(), angles.back()));
     if (aspect >= std::size(aspects)) aspect = 0;

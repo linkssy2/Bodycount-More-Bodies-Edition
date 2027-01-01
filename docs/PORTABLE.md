@@ -17,7 +17,7 @@ With the game closed, open **Settings → Game language** in the launcher. Use t
 
 ## Updating Bodycount
 
-In **Launcher settings**, choose **Check for updates**. Checks use the public GitHub release feed. Private repositories and drafts are unavailable to this check. Install review builds manually. Startup and play work offline. RecompLauncher handles its own updates.
+In **Launcher settings**, choose **Check for updates**. The launcher checks GitHub and GitLab for the newest stable package. If one service is down, it uses the other. An interrupted download can restart from the other service when both copies agree on version, filename, size and SHA-256. Private repositories and drafts are unavailable to this check. Install review builds manually. Startup and play work offline. RecompLauncher handles its own updates.
 
 On a published standalone build, close the game and check for updates. If a verified Windows package is available, choose **Install … and restart** to download it. The launcher restarts once the files are installed. If prompted, open **Game files → Prepare game** to rebuild with your installed disc and update. Your saves, settings and account stay in place. If setup reports a modified file, back it up outside the game folder before retrying.
 
@@ -40,6 +40,8 @@ To move personal progress, close the game first and back up both installations. 
 ## In game
 
 In the main menu and Pause, move either thumbstick to switch to controller prompts and navigate. Move or click the mouse to bring the pointer back.
+
+In the main menu or Pause, choose **Options → Keyboard & Mouse → Reticle Position**. **Original** keeps the lower aiming point. **Centered** moves both the reticle and your aim to screen center. The setting applies to mouse and controller. **Reticle Size** works independently.
 
 In Video, Audio and Keyboard & Mouse, use the D-pad or left stick to move between rows and change values. **LB** and **RB** switch columns. Press **A** on a binding to assign a keyboard key or mouse button. **B** cancels or goes back.
 

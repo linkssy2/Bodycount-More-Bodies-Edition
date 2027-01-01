@@ -15,6 +15,7 @@
 #include <chrono>
 #include <codecvt>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <locale>
 #include <thread>
@@ -85,7 +86,7 @@ intptr_t Point(float x,float y){return intptr_t(uint16_t(int(x)))|(intptr_t(uint
 void Error(const char* text){LOGE("%s",text);SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR,"Bodycount",text,window);}
 }
 
-std::filesystem::path ExeDir() {
+static std::filesystem::path BinaryDir() {
     std::vector<char> bytes(4096);
     for(;;) {
         auto n=readlink("/proc/self/exe",bytes.data(),bytes.size());
@@ -93,6 +94,11 @@ std::filesystem::path ExeDir() {
         if(size_t(n)<bytes.size())return std::filesystem::path(std::string(bytes.data(),size_t(n))).parent_path();
         bytes.resize(bytes.size()*2);
     }
+}
+// AppImage and manager launches keep all mutable game state outside the binary tree.
+std::filesystem::path ExeDir() {
+    if (auto data = std::getenv("BODYCOUNT_DATA"); data && *data == '/') return data;
+    return BinaryDir();
 }
 int Instance(){return instance;}
 void* Window(){return window;}
@@ -177,7 +183,7 @@ int main(int argc,char** argv) {
     if(!app::window){LOGE("SDL window: %s",SDL_GetError());return 1;}
     png_image icon{};
     icon.version = PNG_IMAGE_VERSION;
-    if (png_image_begin_read_from_file(&icon, (app::ExeDir() / "linux/Bodycount.png").c_str())) {
+    if (png_image_begin_read_from_file(&icon, (app::BinaryDir() / "linux/Bodycount.png").c_str())) {
         icon.format = PNG_FORMAT_RGBA;
         unsigned char pixels[256 * 256 * 4];
         if (icon.width == 256 && icon.height == 256 &&

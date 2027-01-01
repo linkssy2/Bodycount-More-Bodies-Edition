@@ -102,6 +102,17 @@ at = 0x82B329EC
 call = "BodycountMuzzleMesh"
 regs = ["r11", "v0"]
 
+# Both weapon and fallback branches converge before TU1 applies zoom.
+[[hook]]
+at = 0x82B34180
+call = "BodycountAimPitch"
+regs = ["r30", "f12", "f13"]
+
+[[hook]]
+at = 0x82B89CC4
+call = "BodycountAimZoom"
+regs = ["r24", "f31"]
+
 # TU1 writes AimDownAngle in native HUD pixels to crosshair.verticalOffset.
 [[hook]]
 at = 0x82B89FB8

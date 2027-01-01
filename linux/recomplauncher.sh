@@ -2,6 +2,7 @@
 set -eu
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 export RECOMPLAUNCHER=1
+if [ -x "$here/../AppRun" ]; then exec "$here/../AppRun" "$@"; fi
 case "${1:-}" in
     prepare) shift; exec python3 -I -B "$here/setup.py" --prepare "$@" ;;
     launch)  shift; exec python3 -I -B "$here/frontend.py" --play "$@" ;;

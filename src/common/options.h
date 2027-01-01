@@ -10,4 +10,5 @@ Lod ShadowDistance();
 float ShadowScale(uint32_t pitch, uint32_t base, bool depth);
 uint32_t ViewDistance();  // Percent of the game's original distance.
 uint32_t ReticleSize();   // Percent of the original HUD size.
+bool CenteredReticle();
 }

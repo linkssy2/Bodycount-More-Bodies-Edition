@@ -1,6 +1,6 @@
 # Installing More Bodies Edition
 
-[Project home](../README.md) · [Downloads](https://github.com/linkssy2/Bodycount-More-Bodies-Edition/releases) · [Controls](../CONTROLS.md)
+[Project home](../README.md) · [GitHub downloads](https://github.com/linkssy2/Bodycount-More-Bodies-Edition/releases/tag/v0.1.5) · [GitLab downloads](https://gitlab.com/linkssy4/bodycount-more-bodies-edition/-/releases/v0.1.5) · [Controls](../CONTROLS.md)
 
 ## What you need
 
@@ -8,9 +8,19 @@
 - The matching **Title Update 1** ZIP or raw update. This build targets title ID `434D0839` and media ID `41DAC51E`. Keep the disc and update as separate inputs.
 - A writable folder with about 9 GB free in addition to the download and your source files. Leave extra space for caches and saves.
 
-Download the Windows ZIP or Linux tarball from [Releases](https://github.com/linkssy2/Bodycount-More-Bodies-Edition/releases). GitHub’s **Source code** archives are for developers. To verify your download, run `Get-FileHash -Algorithm SHA256` in PowerShell or `sha256sum` on Linux with the archive name. Compare the result with the SHA-256 checksum for your platform in that version’s release notes.
+Download the Windows ZIP or Linux AppImage from [GitHub](https://github.com/linkssy2/Bodycount-More-Bodies-Edition/releases/tag/v0.1.5) or [GitLab](https://gitlab.com/linkssy4/bodycount-more-bodies-edition/-/releases/v0.1.5). The automatic source archives are for developers. Check the SHA-256 in the release notes against the output of `Get-FileHash -Algorithm SHA256` in PowerShell or `sha256sum` on Linux, followed by the downloaded filename.
 
 Setup stores generated game files under `assets/installed` on Windows and Linux. Your original ISO and title update package stay in `assets`. If you have an earlier installation, choose **Prepare game** to move its extracted files into the new folder.
+
+## Updating an existing installation
+
+Close the game and back up the installation, settings and saves before updating. Keep your backup until you have loaded your campaign.
+
+- **Windows v0.1.4** — In the standalone launcher choose **Settings → Check for updates**, then **Install and restart**. After restarting, choose **Game files → Prepare game** to rebuild the game module and menus.
+- **Manual Windows update** — Close the launcher. Extract the ZIP and merge its contents into your installation. Replace matching files and keep `assets`, `game/hdd` and `game/settings.toml`. Open **bodycount.exe** and choose **Game files → Prepare game**.
+- **Native Linux** — Download the new AppImage manually, make it executable and start it. If you used the tarball, choose **Game files → Install folder** and select your existing directory containing `Bodycount.sh`. Choose **Prepare game** to refresh the installation.
+
+The v0.1.5 standalone launcher checks GitHub and GitLab for updates. Windows can retry downloads on the other host when the version, filename, size and SHA-256 match. RecompLauncher handles updates for installations it manages.
 
 ## Windows
 
@@ -24,25 +34,14 @@ For future releases, open **Launcher settings → Check for updates**. The [Wind
 
 ## Native Linux · experimental
 
-Use an x86-64-v2 system with glibc 2.35 or later, libstdc++, Python 3.10 or later and a Vulkan 1.3 driver. The graphical launcher uses GTK 3 and PyGObject. On Ubuntu, install `python3-gi`, `gir1.2-gtk-3.0` and `librsvg2-common` for the GUI and artwork.
-
-Extract on a writable Linux filesystem that allows executable files. Run these commands in the download directory.
+Use a Vulkan 1.3 driver and a writable Linux filesystem. For desktop dependencies and command-line setup, see the [Linux guide](LINUX.md). Run these commands in the download folder.
 
 ```sh
-tar -xzf Bodycount-More-Bodies-Edition-Linux-x86_64.tar.gz
-cd Bodycount-More-Bodies-Edition-Linux-x86_64
-./Bodycount.sh
+chmod +x Bodycount-More-Bodies-Edition-Linux-x86_64.AppImage
+./Bodycount-More-Bodies-Edition-Linux-x86_64.AppImage
 ```
 
-Place the ISO and Title Update 1 ZIP or raw update in `assets/`. Choose **Install** to verify both files and **Install** again to begin setup. Use **Game files** for another location. The first setup compiles `Bodycount.so` and the Vulkan shaders. To prepare and launch without GTK, substitute your own paths below.
-
-```sh
-./Bodycount.sh --prepare --game "/path/to/Bodycount.iso" --update "/path/to/TU1.zip"
-./Bodycount.sh --check
-./Bodycount.sh --play
-```
-
-See the [Linux reference](LINUX.md) for the native package details. Testing so far covers setup, launch, audio output and menu input under WSL with software Vulkan.
+If FUSE is unavailable, add `--appimage-extract-and-run` to the second command. The launcher stores data outside the AppImage. Choose **Game files → Install folder** to use another writable directory. Put your ISO and update under `assets/` in that directory or select them in **Game files**. Choose **Install** to verify the files and **Install** again to compile the game module and prepare Vulkan shaders.
 
 ## Game language
 
@@ -50,7 +49,7 @@ Close the game and open **Settings → Game language** in the launcher. Choose *
 
 ## RecompLauncher
 
-Import the `recomplauncher.json` at the root of the **extracted platform package**. Select the same two inputs, run preparation, then choose **Play**. Close the standalone launcher before playing through the manager. Both paths share the same installation and profile.
+Select the Windows ZIP or Linux AppImage in RecompLauncher and use Easy Setup. On Windows you can also import the extracted folder using its root `recomplauncher.json`. Select the disc image and Title Update 1 and run preparation. Close the standalone launcher before choosing **Play**. Once prepared, the game opens directly. You can adjust frame rate, VSync and MSAA through the manager.
 
 ## Saves and settings
 
@@ -59,7 +58,7 @@ Close the game and launcher before copying files. Back up your current installat
 | System | Saves, profile and Guide data | Video and input settings | Local graphics cache |
 | --- | --- | --- | --- |
 | Windows | `game/hdd/` | `game/settings.toml` | `game/cache/` |
-| Linux | `hdd/` | `settings.toml` | `cache/` |
+| Linux, relative to the selected game folder | `hdd/` | `settings.toml` | `cache/` |
 
 The profile folders may contain personal information. Keep them private. When moving to another PC, prepare the game there first and restore your own saves and settings. Leave graphics caches on the machine that created them.
 

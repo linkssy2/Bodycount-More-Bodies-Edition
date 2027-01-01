@@ -73,6 +73,7 @@ CONTROLS = [
     ("pcInvert", "INVERT MOUSE Y", ["OFF", "ON"]),
     ("pcWheel", "WHEEL SWAP", ["ON", "OFF"]),
     ("pcReticle", "RETICLE SIZE", [f"{i}%" for i in range(50, 151)]),
+    ("pcReticlePos", "RETICLE POSITION", ["ORIGINAL", "CENTERED"]),
     *((name, caption, [f"PCKEY{vk}", "PCKEYWAIT"]) for name, (caption, vk) in BINDINGS.items()),
 ]
 KEYS = {
@@ -125,6 +126,7 @@ TRANSLATIONS = {
         "GRAPHICS API": "API GRAPHIQUE",
         "QUIT TO DESKTOP": "RETOUR AU BUREAU",
         "RETICLE SIZE": "TAILLE DU RÉTICULE",
+        "RETICLE POSITION": "POSITION DU RÉTICULE", "CENTERED": "CENTRÉ",
         "FIELD OF VIEW": "CHAMP DE VISION", "VIEW DISTANCE": "DISTANCE DE VUE",
         "LEVEL OF DETAIL": "NIVEAU DE DÉTAIL", "ORIGINAL": "D'ORIGINE", "HIGH": "ÉLEVÉ", "FULL": "COMPLET",
         "SHADOW DISTANCE": "PORTÉE DES OMBRES", "SHADOW RESOLUTION": "RÉSOLUTION OMBRES",
@@ -154,6 +156,7 @@ TRANSLATIONS = {
         "GRAPHICS API": "GRAFIK-API",
         "QUIT TO DESKTOP": "SPIEL BEENDEN",
         "RETICLE SIZE": "FADENKREUZGRÖSSE",
+        "RETICLE POSITION": "FADENKREUZPOSITION", "CENTERED": "ZENTRIERT",
         "FIELD OF VIEW": "SICHTFELD", "VIEW DISTANCE": "SICHTWEITE",
         "LEVEL OF DETAIL": "DETAILGRAD", "HIGH": "HOCH", "FULL": "VOLL",
         "SHADOW DISTANCE": "SCHATTENREICHWEITE", "SHADOW RESOLUTION": "SCHATTENAUFLÖSUNG",
@@ -183,6 +186,7 @@ TRANSLATIONS = {
         "GRAPHICS API": "API GRAFICA",
         "QUIT TO DESKTOP": "TORNA AL DESKTOP",
         "RETICLE SIZE": "DIMENSIONE MIRINO",
+        "RETICLE POSITION": "POSIZIONE MIRINO", "CENTERED": "CENTRATO",
         "FIELD OF VIEW": "CAMPO VISIVO", "VIEW DISTANCE": "DISTANZA VISIVA",
         "LEVEL OF DETAIL": "LIVELLO DETTAGLIO", "ORIGINAL": "ORIGINALE", "HIGH": "ALTO", "FULL": "COMPLETO",
         "SHADOW DISTANCE": "DISTANZA OMBRE", "SHADOW RESOLUTION": "RISOLUZIONE OMBRE",
@@ -214,6 +218,7 @@ TRANSLATIONS = {
         "WMD AIRSTRIKE": "ATAQUE AÉREO", "TPW PULSE": "PULSO TPW",
         "QUIT TO DESKTOP": "SALIR AL ESCRITORIO",
         "RETICLE SIZE": "TAMAÑO DE MIRA",
+        "RETICLE POSITION": "POSICIÓN DE MIRA", "CENTERED": "CENTRADA",
         "FIELD OF VIEW": "CAMPO DE VISIÓN", "VIEW DISTANCE": "DISTANCIA DE VISIÓN",
         "LEVEL OF DETAIL": "NIVEL DE DETALLE", "HIGH": "ALTO", "FULL": "COMPLETO",
         "SHADOW DISTANCE": "ALCANCE DE SOMBRAS", "SHADOW RESOLUTION": "RESOLUCIÓN SOMBRAS",
@@ -594,7 +599,7 @@ def main():
              [(732, origin), (732, origin+66)]),
             # Six rows between the scrolling header and the Back prompts.
             ("controls", "pauseCtrlsMenu" if pause else "controlsMenu", CONTROLS,
-             [(x, 214 + 66*i) for x in (137, 410, 683, 956) for i in range(6 if x < 956 else 5)])
+             [(x, 214 + 66*i) for x in (137, 410, 683, 956) for i in range(6)])
         ]:
             source = f"screens/{folder}/{prefix}options_{kind}.xml"
             dest = f"screens/{folder}/pc_{kind}.xml"

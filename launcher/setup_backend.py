@@ -15,6 +15,8 @@ from zlib import error as ZlibError
 HERE = Path(__file__).resolve().parent
 PORTABLE = HERE.name == "payload" and HERE.parent.name == "support"
 ROOT = HERE.parents[1] if PORTABLE else HERE.parent
+if PORTABLE and sys.platform == "linux" and os.environ.get("BODYCOUNT_DATA"):
+    ROOT = Path(os.environ["BODYCOUNT_DATA"]).resolve()
 TOOLS = (HERE if PORTABLE else ROOT) / "tools"
 # The embedded interpreter runs isolated and omits the script's directory.
 sys.path[:0] = [str(HERE), str(TOOLS)]
@@ -27,8 +29,9 @@ ASSETS = SOURCES / "installed" if PORTABLE else SOURCES
 READY = ".bodycount-ready-v1.json"
 PENDING = ROOT / "support/.prepare-required"
 OVERLAYS = ROOT / "support/.bodycount-overlays-v1.json"
-# The 0.1.1 generator already produced the same filename, without the viewport fit.
+# Older generators wrote these same filenames before viewport fitting and reticle position.
 HUD_011 = "24c43f3578df79331eea70dfb660511b09d3893d9eb25b75ab8bf1e62614999d"
+CONTROLS_014 = "c02c84f39812018a91166d5eda687689a8bf4d3800277c53fb76f94814e80158"
 BUILD = ROOT / ("game" if PORTABLE else "out/build/release")
 ISO = ROOT / "Bodycount (USA, Europe) (En,Fr,De,Es,It).iso"
 RUNTIME = ("Bodycount.exe", "Bodycount.dll", "avcodec-62.dll", "avutil-60.dll",
@@ -334,10 +337,12 @@ def prepare_assets(args, progress, upgrading=False):
     missing_pc = missing(pc, files["pc"])
     # Manual ZIP upgrades have no pending flag. Check the last generated hash
     # so retries work and prepare_pc still protects any local edits.
-    if PORTABLE and not upgrading and overlay_record().get("gui/composite_groups/hud/hud_hit_indicators.xml") == HUD_011:
-        if not prepare:
-            raise ValueError("Choose Prepare game to refresh the low-health HUD.")
-        upgrading = True
+    if PORTABLE and not upgrading:
+        previous = overlay_record()
+        upgrading = (previous.get("gui/composite_groups/hud/hud_hit_indicators.xml") == HUD_011 or
+                     previous.get("gui/composite_groups/screens/front_end/pc_controls.xml") == CONTROLS_014)
+        if upgrading and not prepare:
+            raise ValueError("Choose Prepare game to refresh the PC menus and HUD.")
     generated = None
     if prepare and (upgrading or missing_pc or missing(pc / "gui", GUI)
                     or PORTABLE and not local(OVERLAYS).is_file()):
